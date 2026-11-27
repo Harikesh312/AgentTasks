@@ -5,6 +5,7 @@ import LandingPage from './pages/LandingPage';
 import QuestionsPage from './pages/QuestionsPage';
 import QuestionDetailPage from './pages/QuestionDetailPage';
 import ProfilePage from './pages/ProfilePage';
+import SettingsPage from './pages/SettingsPage';
 import ContestPage from './pages/ContestPage';
 import DiscussPage from './pages/DiscussPage';
 import LoginPage from './pages/LoginPage';
@@ -81,6 +82,11 @@ function App() {
           <Route path="/profile" element={
             <ProtectedRoute>
               <ProfilePage />
+            </ProtectedRoute>
+          } />
+          <Route path="/settings" element={
+            <ProtectedRoute>
+              <SettingsPage />
             </ProtectedRoute>
           } />
           <Route path="/contest" element={

@@ -20,7 +20,12 @@ const app = express();
 
 // Middleware
 app.use(cors({
-  origin: ['http://localhost:5173', 'http://localhost:5174', 'http://localhost:5175', 'https://agenttasks-ux03.onrender.com'],
+  origin: (origin, callback) => {
+    if (!origin || origin === 'https://agenttasks-ux03.onrender.com' || /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) {
+      return callback(null, true);
+    }
+    return callback(new Error('Not allowed by CORS'));
+  },
   credentials: true
 }));
 app.use(express.json({ limit: '10mb' }));
@@ -57,6 +62,9 @@ app.use('/api/chats', chatRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/questions', questionsRoutes);
 app.use('/api/contests', contestsRoutes);
+app.get('/api/health', (req, res) => {
+  res.json({ ok: true, dbState: mongoose.connection.readyState });
+});
 const PORT = process.env.PORT || 5000;
 
 // Do not accept requests until MongoDB is ready. Otherwise a login arriving

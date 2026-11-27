@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { FiUser, FiLogOut, FiMenu, FiX, FiShield } from 'react-icons/fi';
+import { FiUser, FiLogOut, FiMenu, FiX, FiShield, FiSettings } from 'react-icons/fi';
 import './Navbar.css';
 
 export default function Navbar() {
@@ -33,6 +33,8 @@ export default function Navbar() {
     return location.pathname.startsWith(path);
   };
 
+  const userInitial = user?.name ? user.name.charAt(0).toUpperCase() : 'U';
+
   return (
     <nav className="navbar" id="main-navbar">
       <div className="navbar-inner">
@@ -57,15 +59,36 @@ export default function Navbar() {
           {isLoggedIn ? (
             <div className="profile-dropdown" ref={dropdownRef}>
               <button className="avatar-btn" onClick={() => setDropdownOpen(!dropdownOpen)} id="profile-avatar-btn">
-                <div className="avatar">{user?.name ? user.name.charAt(0).toUpperCase() : 'U'}</div>
+                <div className="avatar">{userInitial}</div>
               </button>
               {dropdownOpen && (
                 <div className="dropdown-menu animate-fade">
+                  {/* User Information Section */}
+                  <div className="dropdown-user-info">
+                    <div className="dropdown-user-avatar">{userInitial}</div>
+                    <div className="dropdown-user-meta">
+                      <span className="dropdown-user-name">{user?.name || 'User'}</span>
+                      <span className="dropdown-user-email">{user?.email || ''}</span>
+                    </div>
+                  </div>
+
+                  <div className="dropdown-divider" />
+
+                  {/* Profile */}
                   <Link to="/profile" className="dropdown-item" onClick={() => setDropdownOpen(false)}>
-                    <FiUser size={20} /> Profile
+                    <FiUser size={18} /> Profile
                   </Link>
-                  <button className="dropdown-item" onClick={() => { logout(); setDropdownOpen(false); }}>
-                    <FiLogOut size={20} /> Logout
+
+                  {/* Settings */}
+                  <Link to="/settings" className="dropdown-item" onClick={() => setDropdownOpen(false)}>
+                    <FiSettings size={18} /> Settings
+                  </Link>
+
+                  <div className="dropdown-divider" />
+
+                  {/* Logout */}
+                  <button className="dropdown-item dropdown-item-logout" onClick={() => { logout(); setDropdownOpen(false); navigate('/login'); }}>
+                    <FiLogOut size={18} /> Logout
                   </button>
                 </div>
               )}

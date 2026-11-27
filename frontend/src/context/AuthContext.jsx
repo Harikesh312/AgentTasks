@@ -33,13 +33,13 @@ export function AuthProvider({ children }) {
       if (memoryToken) {
         headers['Authorization'] = `Bearer ${memoryToken}`;
       }
-      const res = await fetch(`${API_URL}/api/auth/me`, {
+      const res = await fetch(`${API_URL}/api/auth/session`, {
         credentials: 'include',
         headers,
       });
       if (res.ok) {
         const data = await res.json();
-        setUser(data);
+        if (data.authenticated && data.user) { setUser(data.user); } else { setIsLoggedIn(false); setUser(null); setMemoryToken(null); return; }
         setIsLoggedIn(true);
       } else {
         setIsLoggedIn(false);
@@ -140,10 +140,28 @@ export function AuthProvider({ children }) {
     throw new Error(errData.message || 'Failed to update profile');
   };
 
+  const changePassword = async ({ currentPassword, newPassword }) => {
+    const headers = { 'Content-Type': 'application/json' };
+    if (memoryToken) {
+      headers['Authorization'] = `Bearer ${memoryToken}`;
+    }
+    const res = await fetch(`${API_URL}/api/auth/change-password`, {
+      method: 'PUT',
+      headers,
+      credentials: 'include',
+      body: JSON.stringify({ currentPassword, newPassword }),
+    });
+    if (res.ok) {
+      return await res.json();
+    }
+    const errData = await res.json();
+    throw new Error(errData.message || 'Failed to change password');
+  };
+
   const completedQuestions = isLoggedIn && user ? (user.completedQuestions || []) : localCompleted;
 
   return (
-    <AuthContext.Provider value={{ isLoggedIn, isInitializing, user, memoryToken, login, logout, completedQuestions, completeQuestion, updateProfile }}>
+    <AuthContext.Provider value={{ isLoggedIn, isInitializing, user, memoryToken, login, logout, completedQuestions, completeQuestion, updateProfile, changePassword }}>
       {children}
     </AuthContext.Provider>
   );

@@ -63,10 +63,29 @@ export default function AdminQuestions() {
     return h;
   }, [memoryToken]);
 
-  // Fetch questions on mount
+  const fetchQuestions = useCallback(async () => {
+    setLoadingList(true);
+    setListError('');
+    try {
+      const res = await fetch(`${API_URL}/api/questions`, { headers: getHeaders(), credentials: 'include' });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.message || `Failed to fetch questions (HTTP ${res.status})`);
+      setQuestions(Array.isArray(data) ? data : []);
+    } catch (err) {
+      setListError(
+        err instanceof TypeError
+          ? `Cannot connect to backend server (${API_URL}). Please ensure the backend server is running.`
+          : err.message || 'Failed to fetch questions'
+      );
+    } finally {
+      setLoadingList(false);
+    }
+  }, [getHeaders]);
+
+  // Fetch questions on mount or token change
   useEffect(() => {
     fetchQuestions();
-  }, []);
+  }, [fetchQuestions]);
 
   // Lock body scroll when any modal is open
   useEffect(() => {
@@ -74,20 +93,6 @@ export default function AdminQuestions() {
     document.body.style.overflow = anyOpen ? 'hidden' : '';
     return () => { document.body.style.overflow = ''; };
   }, [isAddModalOpen, viewQuestion, editQuestion, deleteTarget]);
-
-  const fetchQuestions = async () => {
-    setLoadingList(true);
-    setListError('');
-    try {
-      const res = await fetch(`${API_URL}/api/questions`, { headers: getHeaders(), credentials: 'include' });
-      if (!res.ok) throw new Error('Failed to fetch questions');
-      setQuestions(await res.json());
-    } catch (err) {
-      setListError(err.message);
-    } finally {
-      setLoadingList(false);
-    }
-  };
 
   const filteredQuestions = useMemo(() => {
     return questions.filter((q) => {
@@ -296,7 +301,14 @@ export default function AdminQuestions() {
               <div className="ap-spinner" /><span className="ap-loading-text">Loading questions...</span>
             </div>
           ) : listError ? (
-            <div className="ap-error-msg" style={{ margin: '20px' }}><FiAlertCircle size={18} /> {listError}</div>
+            <div className="ap-error-msg" style={{ margin: '20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
+              <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <FiAlertCircle size={18} /> {listError}
+              </span>
+              <button type="button" className="ap-btn-secondary" onClick={fetchQuestions}>
+                Retry
+              </button>
+            </div>
           ) : filteredQuestions.length > 0 ? (
             <table className="ap-table">
               <thead>

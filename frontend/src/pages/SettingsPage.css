@@ -1,0 +1,499 @@
+/* =====================================================
+   AgentTasks — Settings Page  ·  Premium Visual Design
+   ===================================================== */
+
+/* ─── Page Wrapper & Background ─── */
+.sp-wrapper {
+  min-height: calc(100vh - 68px);
+  padding: 48px 24px 96px;
+  font-family: var(--font-sans);
+  color: var(--text-primary);
+  overflow-x: hidden;
+
+  /* Warm white → faint peach gradient */
+  background:
+    linear-gradient(168deg, #FFFCFA 0%, #FFF8F3 38%, #FFF4EC 72%, #FFFAF6 100%);
+
+  /* Soft ambient orange glow blobs */
+  background-image:
+    radial-gradient(ellipse 600px 500px at 12% 8%,  rgba(255,140,80,0.09)  0%, transparent 70%),
+    radial-gradient(ellipse 500px 400px at 88% 15%, rgba(255,107,53,0.07)  0%, transparent 65%),
+    radial-gradient(ellipse 700px 600px at 50% 75%, rgba(255,180,130,0.05) 0%, transparent 60%),
+    radial-gradient(ellipse 400px 350px at 80% 90%, rgba(255,120,60,0.06)  0%, transparent 55%),
+    linear-gradient(168deg, #FFFCFA 0%, #FFF8F3 38%, #FFF4EC 72%, #FFFAF6 100%);
+  background-attachment: fixed;
+
+  position: relative;
+}
+
+/* Decorative floating shapes (pure CSS, no extra elements needed) */
+.sp-wrapper::before,
+.sp-wrapper::after {
+  content: '';
+  position: fixed;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.sp-wrapper::before {
+  width: 420px;
+  height: 420px;
+  top: -80px;
+  right: -120px;
+  background: radial-gradient(circle, rgba(255,107,53,0.045) 0%, transparent 70%);
+}
+
+.sp-wrapper::after {
+  width: 350px;
+  height: 350px;
+  bottom: 40px;
+  left: -100px;
+  background: radial-gradient(circle, rgba(255,160,100,0.04) 0%, transparent 70%);
+}
+
+/* ─── Container ─── */
+.sp-container {
+  max-width: 660px;
+  margin: 0 auto;
+  position: relative;
+  z-index: 1;
+}
+
+/* ─── Page Header ─── */
+.sp-header {
+  margin-bottom: 40px;
+  text-align: left;
+}
+
+.sp-header-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 10px;
+}
+
+.sp-header-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: var(--primary-light);
+  border: 1.5px solid var(--primary-tint);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--primary);
+  box-shadow: 0 2px 10px rgba(255,107,53,0.10);
+}
+
+.sp-title {
+  font-size: 2rem;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  color: var(--text-primary);
+  line-height: 1.15;
+  position: relative;
+}
+
+/* Subtle orange accent line under heading */
+.sp-title::after {
+  content: '';
+  display: block;
+  width: 48px;
+  height: 3.5px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, var(--primary), var(--primary-tint));
+  margin-top: 10px;
+}
+
+.sp-subtitle {
+  font-size: 0.96rem;
+  color: var(--text-secondary);
+  line-height: 1.55;
+  max-width: 520px;
+  margin-top: 4px;
+}
+
+/* ─── Section Card ─── */
+.sp-section-card {
+  background: #FFFFFF;
+  border: 1.5px solid rgba(255,107,53,0.14);
+  border-radius: 20px;
+  padding: 36px 36px 40px;
+  position: relative;
+  overflow: hidden;
+
+  /* Elegant warm shadow */
+  box-shadow:
+    0  1px  2px  rgba(255,107,53,0.04),
+    0  4px 14px  rgba(255,107,53,0.06),
+    0 12px 36px  rgba(0,0,0,0.04);
+
+  transition:
+    box-shadow  0.3s cubic-bezier(0.16,1,0.3,1),
+    border-color 0.3s ease,
+    transform    0.3s cubic-bezier(0.16,1,0.3,1);
+}
+
+/* Orange gradient accent on the top edge */
+.sp-section-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3.5px;
+  background: linear-gradient(90deg, var(--primary), #FF9A6C, var(--primary-tint));
+  border-radius: 20px 20px 0 0;
+}
+
+.sp-section-card:hover {
+  box-shadow:
+    0  1px  2px  rgba(255,107,53,0.05),
+    0  6px 20px  rgba(255,107,53,0.08),
+    0 16px 48px  rgba(0,0,0,0.05);
+  border-color: rgba(255,107,53,0.22);
+  transform: translateY(-1px);
+}
+
+/* ─── Card Header ─── */
+.sp-card-header {
+  display: flex;
+  gap: 18px;
+  align-items: flex-start;
+  margin-bottom: 32px;
+  padding-bottom: 24px;
+  border-bottom: 1px solid rgba(255,107,53,0.09);
+}
+
+.sp-card-header-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: transform 0.25s cubic-bezier(0.16,1,0.3,1);
+}
+
+.sp-section-card:hover .sp-card-header-icon {
+  transform: scale(1.05);
+}
+
+.sp-icon-orange {
+  background: linear-gradient(135deg, rgba(255,107,53,0.12), rgba(255,160,100,0.10));
+  color: var(--primary);
+  border: 1px solid rgba(255,107,53,0.12);
+  box-shadow: 0 2px 8px rgba(255,107,53,0.08);
+}
+
+.sp-section-title {
+  font-size: 1.4rem;
+  font-weight: 750;
+  color: var(--text-primary);
+  letter-spacing: -0.015em;
+  margin-bottom: 5px;
+  line-height: 1.25;
+}
+
+.sp-section-desc {
+  font-size: 0.92rem;
+  color: var(--text-secondary);
+  line-height: 1.55;
+}
+
+/* ─── Alerts ─── */
+.sp-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 18px;
+  border-radius: 12px;
+  font-size: 0.9rem;
+  font-weight: 500;
+  margin-bottom: 28px;
+  line-height: 1.45;
+}
+
+.sp-alert svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.sp-alert-success {
+  background: linear-gradient(135deg, #ecfdf5, #f0fdf4);
+  color: #065f46;
+  border: 1px solid #a7f3d0;
+}
+
+.sp-alert-danger {
+  background: linear-gradient(135deg, #fef2f2, #fff1f2);
+  color: #991b1b;
+  border: 1px solid #fecaca;
+}
+
+/* ─── Form ─── */
+.sp-form {
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+}
+
+.sp-form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.sp-form-label {
+  font-size: 0.92rem;
+  font-weight: 650;
+  color: var(--text-primary);
+  letter-spacing: -0.005em;
+}
+
+.sp-required {
+  color: var(--primary);
+  margin-left: 1px;
+}
+
+/* ─── Input Fields ─── */
+.sp-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.sp-input {
+  width: 100%;
+  height: 48px;
+  padding: 0 46px 0 16px;
+  border-radius: 12px;
+  border: 1.5px solid #E0DDD9;
+  background: #FEFEFE;
+  color: var(--text-primary);
+  font-size: 0.95rem;
+  font-family: inherit;
+  transition:
+    border-color  0.22s ease,
+    box-shadow    0.22s ease,
+    background    0.22s ease;
+}
+
+.sp-input::placeholder {
+  color: var(--text-faint);
+}
+
+.sp-input:hover {
+  border-color: #d4cfc9;
+  background: #FFFFFF;
+}
+
+.sp-input:focus {
+  border-color: var(--primary);
+  box-shadow:
+    0 0 0 3.5px rgba(255,107,53,0.10),
+    0 1px  4px  rgba(255,107,53,0.06);
+  background: #FFFFFF;
+  outline: none;
+}
+
+.sp-input-toggle-btn {
+  position: absolute;
+  right: 12px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  color: var(--text-faint);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px;
+  border-radius: 8px;
+  transition:
+    color      0.2s ease,
+    background 0.2s ease;
+}
+
+.sp-input-toggle-btn:hover {
+  color: var(--primary);
+  background: rgba(255,107,53,0.06);
+}
+
+.sp-input-hint {
+  font-size: 0.8rem;
+  color: var(--text-faint);
+  line-height: 1.45;
+  padding-left: 2px;
+}
+
+/* ─── Submit Button ─── */
+.sp-form-actions {
+  display: flex;
+  justify-content: flex-start;
+  margin-top: 12px;
+}
+
+.sp-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 13px 30px;
+  background: linear-gradient(135deg, var(--primary) 0%, #FF8C5A 100%);
+  color: #FFFFFF;
+  border-radius: 12px;
+  font-weight: 650;
+  font-size: 0.95rem;
+  letter-spacing: 0.005em;
+  border: none;
+  cursor: pointer;
+  position: relative;
+  overflow: hidden;
+  transition:
+    transform  0.25s cubic-bezier(0.16,1,0.3,1),
+    box-shadow 0.25s cubic-bezier(0.16,1,0.3,1),
+    filter     0.25s ease;
+  box-shadow:
+    0 2px  6px rgba(255,107,53,0.18),
+    0 6px 20px rgba(255,107,53,0.12);
+}
+
+/* Subtle shimmer layer */
+.sp-btn-primary::after {
+  content: '';
+  position: absolute;
+  top: 0; left: -100%; bottom: 0;
+  width: 60%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255,255,255,0.12),
+    transparent
+  );
+  transition: left 0.5s ease;
+}
+
+.sp-btn-primary:hover:not(:disabled)::after {
+  left: 120%;
+}
+
+.sp-btn-primary:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow:
+    0  4px 10px rgba(255,107,53,0.22),
+    0 10px 32px rgba(255,107,53,0.16);
+  filter: brightness(1.04);
+}
+
+.sp-btn-primary:active:not(:disabled) {
+  transform: translateY(0);
+  box-shadow:
+    0 1px  4px rgba(255,107,53,0.14),
+    0 4px 12px rgba(255,107,53,0.10);
+}
+
+.sp-btn-primary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+  filter: grayscale(0.15);
+}
+
+/* ─── Loading / Spinner ─── */
+.sp-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 40vh;
+  gap: 18px;
+  color: var(--text-secondary);
+}
+
+.sp-spinner {
+  width: 38px;
+  height: 38px;
+  border: 3px solid var(--border-light);
+  border-top-color: var(--primary);
+  border-radius: 50%;
+  animation: sp-spin 0.7s linear infinite;
+}
+
+@keyframes sp-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ─── Animate Fade ─── */
+.sp-section-card.animate-fade {
+  animation: sp-fadeUp 0.45s cubic-bezier(0.16,1,0.3,1) forwards;
+}
+
+@keyframes sp-fadeUp {
+  from { opacity: 0; transform: translateY(16px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* =====================================================
+   Responsive
+   ===================================================== */
+
+@media (max-width: 700px) {
+  .sp-wrapper {
+    padding: 32px 16px 72px;
+  }
+
+  .sp-container {
+    max-width: 100%;
+  }
+
+  .sp-section-card {
+    padding: 28px 22px 32px;
+    border-radius: 16px;
+  }
+
+  .sp-card-header {
+    gap: 14px;
+  }
+
+  .sp-card-header-icon {
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+  }
+
+  .sp-section-title {
+    font-size: 1.2rem;
+  }
+
+  .sp-btn-primary {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+@media (max-width: 480px) {
+  .sp-header-row {
+    gap: 12px;
+  }
+
+  .sp-header-icon {
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+  }
+
+  .sp-title {
+    font-size: 1.6rem;
+  }
+
+  .sp-section-card {
+    padding: 22px 18px 28px;
+  }
+
+  .sp-card-header {
+    flex-direction: column;
+    gap: 12px;
+  }
+}

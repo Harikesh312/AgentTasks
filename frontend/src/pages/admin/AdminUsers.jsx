@@ -35,9 +35,33 @@ export default function AdminUsers() {
 
   const { memoryToken, user: currentUser } = useAuth();
 
+  const fetchUsers = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const headers = {};
+      if (memoryToken) headers['Authorization'] = `Bearer ${memoryToken}`;
+
+      const res = await fetch(`${API_URL}/api/admin/users`, { headers, credentials: 'include' });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error(data?.message || `Failed to fetch users (HTTP ${res.status})`);
+      }
+
+      setUsers(Array.isArray(data) ? data : []);
+    } catch (err) {
+      const msg = err instanceof TypeError
+        ? `Cannot connect to backend server (${API_URL}). Please ensure the backend server is running.`
+        : err.message || 'Failed to fetch users';
+      setError(msg);
+    } finally {
+      setLoading(false);
+    }
+  }, [memoryToken]);
+
   useEffect(() => {
     fetchUsers();
-  }, []);
+  }, [fetchUsers]);
 
   // Lock body scroll when modal is open
   useEffect(() => {
@@ -45,23 +69,6 @@ export default function AdminUsers() {
     document.body.style.overflow = anyOpen ? 'hidden' : '';
     return () => { document.body.style.overflow = ''; };
   }, [isModalOpen, deleteTarget]);
-
-  const fetchUsers = async () => {
-    try {
-      const headers = {};
-      if (memoryToken) headers['Authorization'] = `Bearer ${memoryToken}`;
-
-      const res = await fetch(`${API_URL}/api/admin/users`, { headers, credentials: 'include' });
-      if (!res.ok) throw new Error('Failed to fetch users');
-
-      const data = await res.json();
-      setUsers(data);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const filteredUsers = useMemo(() => {
     return users.filter((u) => {
@@ -82,7 +89,7 @@ export default function AdminUsers() {
   }, [users]);
 
   const handleDelete = async (id) => {
-    if (id === currentUser._id || id === currentUser.id) {
+    if (id === currentUser?._id || id === currentUser?.id) {
       alert("You cannot delete your own account.");
       setDeleteTarget(null);
       return;
@@ -98,7 +105,8 @@ export default function AdminUsers() {
         credentials: 'include'
       });
 
-      if (!res.ok) throw new Error('Failed to delete user');
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.message || 'Failed to delete user');
 
       setUsers(users.filter(u => u._id !== id));
       setDeleteTarget(null);
@@ -114,7 +122,7 @@ export default function AdminUsers() {
     setFormSuccess('');
     if (user) {
       setEditingUser(user);
-      setFormData({ name: user.name, email: user.email, password: '', role: user.role });
+      setFormData({ name: user.name || '', email: user.email || '', password: '', role: user.role || 'user' });
     } else {
       setEditingUser(null);
       setFormData({ name: '', email: '', password: '', role: 'user' });
@@ -201,9 +209,14 @@ export default function AdminUsers() {
 
   if (error) {
     return (
-      <div className="ap-error-msg" style={{ margin: '20px' }}>
-        <FiAlertCircle size={18} />
-        Error: {error}
+      <div className="ap-error-msg" style={{ margin: '20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
+        <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <FiAlertCircle size={18} />
+          {error}
+        </span>
+        <button type="button" className="ap-btn-secondary" onClick={fetchUsers}>
+          Retry
+        </button>
       </div>
     );
   }
