@@ -565,7 +565,7 @@
   border-radius: 16px;
   padding: 10px 12px;
   flex: 1;
-  width: auto;
+  width: 100%;
   min-width: 0;
   box-shadow: 0 2px 6px rgba(0,0,0,0.02);
   transition: border-color 0.2s, box-shadow 0.2s;
@@ -639,9 +639,17 @@
   cursor: not-allowed;
 }
 
+.claude-send-btn.is-stop {
+  background: #dc2626;
+}
+
+.claude-send-btn.is-stop:hover:not(:disabled) {
+  background: #b91c1c;
+}
+
 .claude-stop-square {
-  width: 12px;
-  height: 12px;
+  width: 11px;
+  height: 11px;
   background: white;
   border-radius: 2px;
 }
@@ -865,4 +873,60 @@
 .submit-eval-button:hover:not(.disabled) {
   transform: translateY(-1px);
   box-shadow: 0 4px 12px rgba(249, 115, 22, 0.25);
+}
+
+/* ─── Live Streaming File Pills ─── */
+.stream-files-progress {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.stream-file-pill {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 14px;
+  border-radius: 10px;
+  font-size: 0.84rem;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  color: #334155;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.stream-file-pill.active {
+  background: #fff7ed;
+  border-color: #fed7aa;
+  color: #0f172a;
+}
+
+.stream-file-pill.done {
+  background: #f8fafc;
+  border-color: #e2e8f0;
+  color: #475569;
+}
+
+.stream-file-check {
+  color: #10b981;
+  flex-shrink: 0;
+}
+
+.stream-file-spinner {
+  color: #ea580c;
+  flex-shrink: 0;
+}
+
+.stream-file-name {
+  font-family: var(--font-mono, monospace);
+  font-weight: 600;
+  font-size: 0.82rem;
+  flex: 1;
+}
+
+.stream-file-lines {
+  font-size: 0.74rem;
+  color: #94a3b8;
+  font-family: var(--font-mono, monospace);
 }

@@ -24,8 +24,23 @@ const formatSize = (content) => {
   return (bytes / 1024).toFixed(1) + ' KB';
 };
 
-export default function FileExplorer({ files, onDownload, onGoToChat, onOpenPreview, previewHtml, onOpenFullPreview }) {
+export default function FileExplorer({ files, questionType = 'ui-generation', onDownload, onGoToChat, onOpenPreview, previewHtml, onOpenFullPreview }) {
   const [selectedFile, setSelectedFile] = useState(null);
+
+  const placeholderSpecs =
+    questionType === 'testing'
+      ? [{ name: 'tests.js', desc: 'Self-contained test suite', icon: <FiTerminal size={24} color="#f59e0b" /> }]
+      : questionType === 'debugging'
+      ? [{ name: 'fixed modules', desc: 'Patched multi-file code', icon: <FiCode size={24} color="#10b981" /> }]
+      : questionType === 'optimization'
+      ? [{ name: 'optimized modules', desc: 'Complexity-reduced code', icon: <FiTerminal size={24} color="#3b82f6" /> }]
+      : questionType === 'system-scaling'
+      ? [{ name: 'scaled service', desc: 'Production architecture', icon: <FiTerminal size={24} color="#8b5cf6" /> }]
+      : [
+          { name: 'index.html', desc: 'Structure & markup', icon: <FiCode size={24} color="#e44d26" /> },
+          { name: 'styles.css', desc: 'Styling & responsive', icon: <FiHash size={24} color="#3b82f6" /> },
+          { name: 'script.js', desc: 'Interactions & behavior', icon: <FiTerminal size={24} color="#f59e0b" /> },
+        ];
 
   if (!files || Object.keys(files).length === 0) {
     return (
@@ -53,48 +68,20 @@ export default function FileExplorer({ files, onDownload, onGoToChat, onOpenPrev
         <div className="fe-files-preview-section">
           <h4 className="fe-files-preview-title">Files you'll receive</h4>
           <div className="fe-placeholder-timeline">
-            {/* HTML */}
-            <div className="fe-timeline-step fe-card-html">
-              <div className="fe-placeholder-card">
-                <div className="fe-placeholder-icon">
-                  <FiCode size={24} color="#e44d26" />
-                </div>
-                <div className="fe-placeholder-info">
-                  <span className="fe-placeholder-name">index.html</span>
-                  <span className="fe-placeholder-desc">Structure & markup</span>
-                </div>
-              </div>
-            </div>
-            
-            <div className="fe-timeline-arrow"><FiArrowRight size={16} color="#94a3b8" /></div>
-            
-            {/* CSS */}
-            <div className="fe-timeline-step fe-card-css">
-              <div className="fe-placeholder-card">
-                <div className="fe-placeholder-icon">
-                  <FiHash size={24} color="#3b82f6" />
-                </div>
-                <div className="fe-placeholder-info">
-                  <span className="fe-placeholder-name">styles.css</span>
-                  <span className="fe-placeholder-desc">Styling & responsive</span>
+            {placeholderSpecs.map((spec, idx) => (
+              <div key={spec.name} style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                {idx > 0 && <div className="fe-timeline-arrow"><FiArrowRight size={16} color="#94a3b8" /></div>}
+                <div className="fe-timeline-step">
+                  <div className="fe-placeholder-card">
+                    <div className="fe-placeholder-icon">{spec.icon}</div>
+                    <div className="fe-placeholder-info">
+                      <span className="fe-placeholder-name">{spec.name}</span>
+                      <span className="fe-placeholder-desc">{spec.desc}</span>
+                    </div>
+                  </div>
                 </div>
               </div>
-            </div>
-
-            <div className="fe-timeline-arrow"><FiArrowRight size={16} color="#94a3b8" /></div>
-
-            {/* JS */}
-            <div className="fe-timeline-step fe-card-js">
-              <div className="fe-placeholder-card">
-                <div className="fe-placeholder-icon">
-                  <FiTerminal size={24} color="#f59e0b" />
-                </div>
-                <div className="fe-placeholder-info">
-                  <span className="fe-placeholder-name">script.js</span>
-                  <span className="fe-placeholder-desc">Interactions & behavior</span>
-                </div>
-              </div>
-            </div>
+            ))}
           </div>
         </div>
       </div>

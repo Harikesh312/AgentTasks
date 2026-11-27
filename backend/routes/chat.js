@@ -86,7 +86,7 @@ router.get('/:id', async (req, res) => {
 // POST /api/chats/:id/messages — Append a message to a chat
 router.post('/:id/messages', async (req, res) => {
   try {
-    const { role, content, files, previewHtml } = req.body;
+    const { role, content, files, previewHtml, typeData, agentSteps, isError } = req.body;
 
     if (!role || !['user', 'agent'].includes(role)) {
       return res.status(400).json({ message: 'Valid role (user/agent) is required' });
@@ -106,6 +106,9 @@ router.post('/:id/messages', async (req, res) => {
       content: content || '',
       files: files || null,
       previewHtml: previewHtml || null,
+      typeData: typeData || null,
+      agentSteps: agentSteps || null,
+      isError: Boolean(isError),
       timestamp: new Date(),
     };
 

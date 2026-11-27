@@ -12,7 +12,19 @@ const types = [
   { id: 'code-review', label: 'Code Review' },
   { id: 'system-scaling', label: 'System Scaling' },
 ];
-const categories = ['All', 'UI Cloning', 'Landing Page', 'Dashboard', 'Component', 'Optimization Challenge'];
+const categories = [
+  'All',
+  'UI Cloning',
+  'Landing Page',
+  'Dashboard',
+  'Component',
+  'Optimization Challenge',
+  'Debugging',
+  'Testing',
+  'Optimization',
+  'Code Review',
+  'System Scaling',
+];
 
 export default function FilterBar({ onFilter }) {
   const [search, setSearch] = useState('');

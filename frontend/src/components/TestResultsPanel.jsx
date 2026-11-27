@@ -117,5 +117,39 @@ export default function TestResultsPanel({ typeData, questionType }) {
     );
   }
 
+  if (questionType === 'system-scaling') {
+    return (
+      <div className="qd-preview-container" style={{ padding: '24px', overflowY: 'auto', background: 'var(--bg-primary)' }}>
+        <div style={{ maxWidth: '800px', margin: '0 auto' }}>
+          <div style={{ display: 'flex', alignItems: 'center', marginBottom: '24px' }}>
+            <FiShield size={24} style={{ color: 'var(--primary)', marginRight: '12px' }} />
+            <h2 style={{ margin: 0 }}>System Scaling Architecture</h2>
+          </div>
+
+          {typeData.architectureNotes && (
+            <div style={{ padding: '16px', background: 'var(--bg-secondary)', borderRadius: '8px', marginBottom: '24px', border: '1px solid var(--border)' }}>
+              <strong>Architecture Summary:</strong> {typeData.architectureNotes}
+            </div>
+          )}
+
+          <h3 style={{ fontSize: '18px', marginBottom: '16px' }}>Patterns Applied ({typeData.patternsApplied?.length || 0})</h3>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            {(typeData.patternsApplied || []).map((p, i) => (
+              <div key={i} style={{ padding: '16px', background: 'var(--bg-secondary)', borderRadius: '8px', borderLeft: '4px solid var(--primary)' }}>
+                <div style={{ fontWeight: 700, marginBottom: '6px', textTransform: 'capitalize' }}>{p.pattern}</div>
+                <p style={{ margin: '0 0 8px 0', fontSize: '14px' }}>{p.description}</p>
+                {p.tradeoffs && (
+                  <div style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
+                    <strong>Tradeoffs:</strong> {p.tradeoffs}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return null;
 }

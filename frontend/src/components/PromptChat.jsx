@@ -6,6 +6,7 @@ import { vs } from 'react-syntax-highlighter/dist/esm/styles/prism';
 import { useAuth } from '../context/AuthContext';
 import ChatSidebar from './ChatSidebar';
 import ScaledPreview from './ScaledPreview';
+import AgentProcessDropdown from './AgentProcessDropdown';
 import './PromptChat.css';
 
 import { API_URL } from '../config';
@@ -62,57 +63,91 @@ const MarkdownRenderer = ({ content }) => {
   );
 };
 
-const parseStreamProgress = (jsonString) => {
-  if (!jsonString) return { explanation: '', files: [], raw: '' };
-  if (!jsonString.trim().startsWith('{')) return { explanation: jsonString, files: [], raw: jsonString };
+const extractJsonStringValue = (str, startAfterQuoteIdx) => {
+  let out = '';
+  let i = startAfterQuoteIdx;
+  let closed = false;
+
+  while (i < str.length) {
+    const ch = str[i];
+    if (ch === '\\') {
+      if (i + 1 >= str.length) break;
+      const next = str[i + 1];
+      if (next === 'n') out += '\n';
+      else if (next === 'r') out += '\r';
+      else if (next === 't') out += '\t';
+      else if (next === '"' || next === '\\' || next === '/') out += next;
+      else out += next;
+      i += 2;
+      continue;
+    }
+    if (ch === '"') {
+      closed = true;
+      break;
+    }
+    out += ch;
+    i++;
+  }
+
+  return { value: out, closed, endIdx: i };
+};
+
+const parseStreamProgress = (rawString) => {
+  if (!rawString) return { explanation: '', isExplanationComplete: false, files: [] };
+
+  // Strip leading markdown fence if the model emitted ```json
+  const cleaned = rawString.replace(/^\s*```(?:json)?\s*/i, '').replace(/```\s*$/, '');
+  const trimmed = cleaned.trim();
+
+  if (!trimmed) return { explanation: '', isExplanationComplete: false, files: [] };
+  if (!trimmed.startsWith('{')) {
+    return { explanation: trimmed, isExplanationComplete: false, files: [] };
+  }
 
   let explanation = '';
-  
-  const expMatch = jsonString.match(/"explanation"\s*:\s*"([\s\S]*?)(?="\s*,\s*"files"|"\s*,\s*"issues"|"\s*\})/);
+  let isExplanationComplete = false;
+  const expMatch = cleaned.match(/"explanation"\s*:\s*"/);
   if (expMatch) {
-    explanation = expMatch[1];
-  } else {
-    const expStart = jsonString.match(/"explanation"\s*:\s*"/);
-    if (expStart) {
-      explanation = jsonString.substring(expStart.index + expStart[0].length);
-      if (explanation.endsWith('"')) explanation = explanation.slice(0, -1);
-    }
-  }
-  
-  if (explanation) {
-    explanation = explanation.replace(/\\n/g, '\n').replace(/\\"/g, '"');
+    const res = extractJsonStringValue(cleaned, expMatch.index + expMatch[0].length);
+    explanation = res.value;
+    isExplanationComplete = res.closed;
   }
 
-  let files = [];
-  
-  // Find where the code objects start
-  const fileKeys = ['"files"', '"fixedCode"', '"optimizedCode"', '"scaledCode"'];
-  let filesStart = -1;
-  for (const key of fileKeys) {
-    const idx = jsonString.indexOf(key);
-    if (idx !== -1 && (filesStart === -1 || idx < filesStart)) {
-      filesStart = idx;
-    }
-  }
+  const files = [];
+  const seenNames = new Set();
 
-  if (filesStart !== -1) {
-    const filesStr = jsonString.substring(filesStart);
-    const fileKeyRegex = /"([^"]+\.[a-zA-Z0-9]+)"\s*:\s*"/g;
+  // Detect files inside files / fixedCode / optimizedCode / scaledCode objects
+  const containerMatch = cleaned.match(/"(?:files|fixedCode|optimizedCode|scaledCode)"\s*:\s*\{/);
+  if (containerMatch) {
+    const filesStr = cleaned.substring(containerMatch.index + containerMatch[0].length);
+    const fileKeyRegex = /"([^"\n]+\.[a-zA-Z0-9]+)"\s*:\s*"/g;
     let match;
-    
     while ((match = fileKeyRegex.exec(filesStr)) !== null) {
-      if (!files.includes(match[1])) {
-        files.push(match[1]);
+      const name = match[1];
+      if (!seenNames.has(name)) {
+        seenNames.add(name);
+        const valScan = extractJsonStringValue(filesStr, match.index + match[0].length);
+        files.push({
+          name,
+          isComplete: valScan.closed,
+          lines: valScan.value ? valScan.value.split('\n').length : 0,
+        });
       }
     }
   }
 
-  // Handle testing type which just returns a single string under "testCode"
-  if (jsonString.indexOf('"testCode"') !== -1 && !files.includes('tests.js')) {
-    files.push('tests.js');
+  // Handle testing type which returns a single string under "testCode"
+  const testMatch = cleaned.match(/"testCode"\s*:\s*"/);
+  if (testMatch && !seenNames.has('tests.js')) {
+    const valScan = extractJsonStringValue(cleaned, testMatch.index + testMatch[0].length);
+    files.push({
+      name: 'tests.js',
+      isComplete: valScan.closed,
+      lines: valScan.value ? valScan.value.split('\n').length : 0,
+    });
   }
-  
-  return { explanation, files, raw: jsonString };
+
+  return { explanation, isExplanationComplete, files };
 };
 
 function FileCard({ fileName, code, onOpen }) {
@@ -152,6 +187,8 @@ export default function PromptChat({ currentTurn, maxTurns, onAgentResponse, que
   const [currentPhase, setCurrentPhase] = useState(null);
   const [completedPhases, setCompletedPhases] = useState([]);
   const [streamingText, setStreamingText] = useState('');
+  const [liveSteps, setLiveSteps] = useState([]);
+  const [liveSummaryTitle, setLiveSummaryTitle] = useState('');
   const [conversationHistory, setConversationHistory] = useState('');
   
   // Sidebar / Chat selection state
@@ -163,6 +200,10 @@ export default function PromptChat({ currentTurn, maxTurns, onAgentResponse, que
   const textareaRef = useRef(null);
   const abortControllerRef = useRef(null);
   const activeChatIdRef = useRef(null);
+  const userStoppedRef = useRef(false);
+  const streamedStepsRef = useRef([]);
+  const streamedTextRef = useRef('');
+  const activeRequestChatIdRef = useRef(null);
 
   // Sync ref with state to prevent race conditions during streaming
   useEffect(() => {
@@ -239,6 +280,10 @@ export default function PromptChat({ currentTurn, maxTurns, onAgentResponse, que
           files: msg.files || null,
           previewHtml: msg.previewHtml || null,
           typeData: msg.typeData || null,
+          agentSteps: msg.agentSteps || null,
+          summaryTitle: msg.agentSteps?.length
+            ? msg.agentSteps.map((s) => s.title.split(' (')[0].split(':')[0].trim()).slice(0, 4).join(', ')
+            : '',
           isError: msg.isError || false
         }));
         setMessages(restoredMessages);
@@ -249,6 +294,7 @@ export default function PromptChat({ currentTurn, maxTurns, onAgentResponse, que
         let turns = 0;
         let lastFiles = null;
         let lastPreview = null;
+        let lastTypeData = null;
 
         for (const msg of chat.messages) {
           if (msg.role === 'user') {
@@ -258,6 +304,7 @@ export default function PromptChat({ currentTurn, maxTurns, onAgentResponse, que
             history += `Agent: ${msg.content || 'Generated code files.'}\n`;
             if (msg.files) lastFiles = msg.files;
             if (msg.previewHtml) lastPreview = msg.previewHtml;
+            if (msg.typeData) lastTypeData = msg.typeData;
           }
         }
         setConversationHistory(history);
@@ -368,6 +415,11 @@ export default function PromptChat({ currentTurn, maxTurns, onAgentResponse, que
     setCurrentPhase(null);
     setCompletedPhases([]);
     setStreamingText('');
+    setLiveSteps([]);
+    setLiveSummaryTitle('Analyzing request...');
+    userStoppedRef.current = false;
+    streamedStepsRef.current = [];
+    streamedTextRef.current = '';
 
     let currentChatId = activeChatId;
     const isNewChat = !currentChatId;
@@ -387,6 +439,7 @@ export default function PromptChat({ currentTurn, maxTurns, onAgentResponse, que
 
     // Abort controller for cancellation
     abortControllerRef.current = new AbortController();
+    activeRequestChatIdRef.current = currentChatId;
 
     try {
       const initialChatId = currentChatId;
@@ -403,6 +456,7 @@ export default function PromptChat({ currentTurn, maxTurns, onAgentResponse, que
           prompt: submittedPrompt,
           context: contextStr || undefined,
           questionType: questionType,
+          questionId: questionId,
         }),
         signal: abortControllerRef.current.signal,
       });
@@ -416,6 +470,8 @@ export default function PromptChat({ currentTurn, maxTurns, onAgentResponse, que
       let buffer = '';
       let fullStreamedText = '';
       let finalData = null;
+      let currentEventName = 'message';
+      let streamedStepsSnapshot = [];
 
       while (true) {
         // If user switched chat while streaming, abort the stream
@@ -432,11 +488,51 @@ export default function PromptChat({ currentTurn, maxTurns, onAgentResponse, que
         buffer = lines.pop() || '';
 
         for (const line of lines) {
-          if (line.startsWith('event: ')) continue;
+          if (line.startsWith('event: ')) {
+            currentEventName = line.slice(7).trim();
+            continue;
+          }
           if (line.startsWith('data: ')) {
             const dataStr = line.slice(6);
             try {
               const data = JSON.parse(dataStr);
+
+              if (currentEventName === 'agent_title' && data.title) {
+                setLiveSummaryTitle(data.title);
+              } else if (currentEventName === 'step_start') {
+                const newStep = {
+                  id: data.stepId,
+                  title: data.title,
+                  status: 'running',
+                  logs: data.log ? [data.log] : [],
+                  durationMs: 0,
+                };
+                streamedStepsSnapshot = [...streamedStepsSnapshot, newStep];
+                streamedStepsRef.current = streamedStepsSnapshot;
+                setLiveSteps(streamedStepsSnapshot);
+              } else if (currentEventName === 'step_delta') {
+                streamedStepsSnapshot = streamedStepsSnapshot.map((s) =>
+                  s.id === data.stepId
+                    ? { ...s, logs: [...(s.logs || []), data.log] }
+                    : s
+                );
+                streamedStepsRef.current = streamedStepsSnapshot;
+                setLiveSteps(streamedStepsSnapshot);
+              } else if (currentEventName === 'step_complete') {
+                streamedStepsSnapshot = streamedStepsSnapshot.map((s) =>
+                  s.id === data.stepId
+                    ? {
+                        ...s,
+                        title: data.title || s.title,
+                        status: data.status || 'done',
+                        durationMs: data.durationMs || 0,
+                        summary: data.summary || '',
+                      }
+                    : s
+                );
+                streamedStepsRef.current = streamedStepsSnapshot;
+                setLiveSteps(streamedStepsSnapshot);
+              }
 
               if (data.phase) {
                 if (data.phase === 'complete') {
@@ -446,10 +542,24 @@ export default function PromptChat({ currentTurn, maxTurns, onAgentResponse, que
                 } else if (data.phase === 'error') {
                   setCurrentPhase('error');
                   const errorMsg = `Error: ${data.message}`;
-                  setMessages((prev) => [...prev, { role: 'agent', content: errorMsg, isError: true }]);
+                  setMessages((prev) => [
+                    ...prev,
+                    {
+                      role: 'agent',
+                      content: errorMsg,
+                      isError: true,
+                      agentSteps: streamedStepsSnapshot,
+                      summaryTitle: streamedStepsSnapshot.map((s) => s.title).join(', '),
+                    },
+                  ]);
                   
                   if (currentChatId) {
-                    await appendMessage(currentChatId, { role: 'agent', content: errorMsg, isError: true });
+                    await appendMessage(currentChatId, {
+                      role: 'agent',
+                      content: errorMsg,
+                      isError: true,
+                      agentSteps: streamedStepsSnapshot,
+                    });
                   }
                   setIsStreaming(false);
                   return;
@@ -465,6 +575,7 @@ export default function PromptChat({ currentTurn, maxTurns, onAgentResponse, que
 
               if (data.token) {
                 fullStreamedText += data.token;
+                streamedTextRef.current = fullStreamedText;
                 setStreamingText(fullStreamedText);
               }
             } catch (e) {
@@ -479,11 +590,16 @@ export default function PromptChat({ currentTurn, maxTurns, onAgentResponse, que
 
       if (finalData) {
         const agentContent = finalData.explanation || 'Here is what I built for you:';
+        const finalSteps = finalData.agentSteps || streamedStepsSnapshot;
+        const finalTitle = finalData.summaryTitle || (finalSteps.length ? finalSteps.map((s) => s.title.split(' (')[0].split(':')[0].trim()).slice(0, 4).join(', ') : '');
         const agentMessage = {
           role: 'agent',
           content: agentContent,
           files: finalData.files || null,
           previewHtml: finalData.previewHtml || null,
+          typeData: finalData.typeData || null,
+          agentSteps: finalSteps,
+          summaryTitle: finalTitle,
         };
         setMessages((prev) => [...prev, agentMessage]);
 
@@ -494,6 +610,8 @@ export default function PromptChat({ currentTurn, maxTurns, onAgentResponse, que
             content: agentContent,
             files: finalData.files || null,
             previewHtml: finalData.previewHtml || null,
+            typeData: finalData.typeData || null,
+            agentSteps: finalSteps,
           });
         }
 
@@ -529,7 +647,40 @@ export default function PromptChat({ currentTurn, maxTurns, onAgentResponse, que
         }
       }
     } catch (error) {
-      if (error.name === 'AbortError') return;
+      if (error.name === 'AbortError') {
+        if (userStoppedRef.current) {
+          const stoppedSteps = (streamedStepsRef.current || []).map((s) =>
+            s.status === 'running' ? { ...s, status: 'warning', title: `${s.title} (stopped)` } : s
+          );
+          const partial = parseStreamProgress(streamedTextRef.current).explanation;
+          const stoppedContent = partial
+            ? `${partial}\n\n*Generation stopped by user.*`
+            : 'Generation stopped by user.';
+          const stoppedTitle = stoppedSteps.length
+            ? `${stoppedSteps.map((s) => s.title.split(' (')[0].split(':')[0].trim()).slice(0, 3).join(', ')} (stopped)`
+            : 'Stopped by user';
+
+          setMessages((prev) => [
+            ...prev,
+            {
+              role: 'agent',
+              content: stoppedContent,
+              agentSteps: stoppedSteps,
+              summaryTitle: stoppedTitle,
+            },
+          ]);
+
+          const reqChatId = activeRequestChatIdRef.current;
+          if (reqChatId) {
+            await appendMessage(reqChatId, {
+              role: 'agent',
+              content: stoppedContent,
+              agentSteps: stoppedSteps,
+            });
+          }
+        }
+        return;
+      }
       console.error('Streaming error:', error);
       const errorMsg = `Error: ${error.message}`;
       setMessages((prev) => [...prev, { role: 'agent', content: errorMsg, isError: true }]);
@@ -542,9 +693,19 @@ export default function PromptChat({ currentTurn, maxTurns, onAgentResponse, que
       setCurrentPhase(null);
       setCompletedPhases([]);
       setStreamingText('');
+      setLiveSteps([]);
+      setLiveSummaryTitle('');
       abortControllerRef.current = null;
     }
   }, [input, currentTurn, maxTurns, isStreaming, conversationHistory, questionContext, onAgentResponse, activeChatId, isLoggedIn, questionId]);
+
+  const handleStop = useCallback(() => {
+    if (!isStreaming) return;
+    userStoppedRef.current = true;
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+  }, [isStreaming]);
 
   const handleKeyDown = (e) => {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -626,6 +787,14 @@ export default function PromptChat({ currentTurn, maxTurns, onAgentResponse, que
               </div>
               <div className="bubble-content">
                 <span className="bubble-role">{msg.role === 'user' ? 'You' : 'AI Agent'}</span>
+                {msg.role === 'agent' && msg.agentSteps && msg.agentSteps.length > 0 && (
+                  <AgentProcessDropdown
+                    summaryTitle={msg.summaryTitle}
+                    steps={msg.agentSteps}
+                    isStreaming={false}
+                    defaultExpanded={false}
+                  />
+                )}
                 <div className="bubble-text markdown-body">
                   <MarkdownRenderer content={msg.content} />
                 </div>
@@ -682,33 +851,47 @@ export default function PromptChat({ currentTurn, maxTurns, onAgentResponse, que
           {/* Real-time Streaming AI Response */}
           {isStreaming && (
             <div className="chat-bubble agent">
-              <div className="bubble-content" style={{ paddingLeft: 0 }}>
-                <div className="agent-thought-indicator">
-                  <FiLoader size={16} className="spin-icon orange-sunburst" />
-                  <span className="animated-dots">{PHASE_LABELS[currentPhase] || 'Thinking'}</span>
-                </div>
+              <div className="bubble-avatar streaming-avatar">
+                <FiCpu size={16} />
+                <div className="avatar-pulse" />
+              </div>
+              <div className="bubble-content">
+                <span className="bubble-role">AI Agent</span>
+                <AgentProcessDropdown
+                  summaryTitle={liveSummaryTitle || PHASE_LABELS[currentPhase] || 'Analyzing request...'}
+                  steps={liveSteps}
+                  isStreaming={true}
+                  defaultExpanded={false}
+                />
                 {streamingText && (() => {
-                  const { explanation, files } = parseStreamProgress(streamingText);
+                  const { explanation, isExplanationComplete, files } = parseStreamProgress(streamingText);
                   return (
                     <div className="bubble-text markdown-body" style={{ color: 'var(--text-primary)', marginTop: '8px' }}>
-                      {explanation && <MarkdownRenderer content={explanation + (files.length === 0 ? ' ▍' : '')} />}
-                      
+                      {explanation && (
+                        <MarkdownRenderer content={explanation + (!isExplanationComplete ? ' ▍' : '')} />
+                      )}
+
                       {files.length > 0 && (
-                        <div className="stream-files-progress" style={{ marginTop: '12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                          {files.map((file, idx) => (
-                            <div key={file} style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', background: 'var(--bg-secondary)', padding: '6px 12px', borderRadius: '4px', border: '1px solid var(--border)' }}>
-                              {idx === files.length - 1 ? (
-                                <>
-                                  <span style={{ color: 'var(--text-primary)', fontWeight: 500 }} className="animated-dots">Generating {file}</span>
-                                </>
-                              ) : (
-                                <>
-                                  <FiCheckCircle size={14} style={{ color: 'var(--success)' }} />
-                                  <span style={{ color: 'var(--text-secondary)' }}>Generated {file}</span>
-                                </>
-                              )}
-                            </div>
-                          ))}
+                        <div className="stream-files-progress">
+                          {files.map((file) => {
+                            const done = file.isComplete || currentPhase === 'creating_files';
+                            return (
+                              <div key={file.name} className={`stream-file-pill ${done ? 'done' : 'active'}`}>
+                                {done ? (
+                                  <>
+                                    <FiCheckCircle size={14} className="stream-file-check" />
+                                    <span className="stream-file-name">Generated {file.name}</span>
+                                    {file.lines > 0 && <span className="stream-file-lines">{file.lines} lines</span>}
+                                  </>
+                                ) : (
+                                  <>
+                                    <FiLoader size={13} className="spin-icon stream-file-spinner" />
+                                    <span className="stream-file-name animated-dots">Generating {file.name}</span>
+                                  </>
+                                )}
+                              </div>
+                            );
+                          })}
                         </div>
                       )}
                     </div>
@@ -720,8 +903,7 @@ export default function PromptChat({ currentTurn, maxTurns, onAgentResponse, que
           <div ref={chatEndRef} />
         </div>
         
-        {/* Improved Chat Input Area */}
-        {/* Claude-style Input Area */}
+        {/* Full-width Claude-style Input Area */}
         <div className="chat-input-area">
           <div className="claude-input-container">
             <textarea
@@ -736,10 +918,13 @@ export default function PromptChat({ currentTurn, maxTurns, onAgentResponse, que
               rows={1}
             />
             <button
-              onClick={handleSend}
-              disabled={!input.trim() || currentTurn >= maxTurns}
-              className="claude-send-btn"
+              type="button"
+              onClick={isStreaming ? handleStop : handleSend}
+              disabled={isStreaming ? false : (!input.trim() || currentTurn >= maxTurns)}
+              className={`claude-send-btn ${isStreaming ? 'is-stop' : ''}`}
               id="send-prompt-btn"
+              title={isStreaming ? 'Stop agent' : 'Send prompt'}
+              aria-label={isStreaming ? 'Stop agent' : 'Send prompt'}
             >
               {isStreaming ? (
                 <div className="claude-stop-square" />
@@ -748,26 +933,6 @@ export default function PromptChat({ currentTurn, maxTurns, onAgentResponse, que
               )}
             </button>
           </div>
-          
-          {onSubmitSolution && (
-            <div className="chat-submit-area">
-              <button 
-                className={`btn-primary pe-btn-premium submit-eval-button ${!isSubmitEnabled || isSubmittingEval ? 'disabled' : ''}`}
-                onClick={onSubmitSolution}
-                disabled={!isSubmitEnabled || isSubmittingEval}
-              >
-                {isSubmittingEval ? (
-                  <>
-                    <FiLoader size={18} className="spin-icon" /> Submitting...
-                  </>
-                ) : (
-                  <>
-                    <FiCheck size={18} /> Submit
-                  </>
-                )}
-              </button>
-            </div>
-          )}
         </div>
       </div>
     </div>

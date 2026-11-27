@@ -23,6 +23,14 @@ const messageSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.Mixed,
       default: null,
     },
+    agentSteps: {
+      type: mongoose.Schema.Types.Mixed,
+      default: null,
+    },
+    isError: {
+      type: Boolean,
+      default: false,
+    },
     timestamp: {
       type: Date,
       default: Date.now,
