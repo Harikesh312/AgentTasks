@@ -211,10 +211,10 @@ export default function ContestPage() {
   const [typeFilter, setTypeFilter] = useState('All Types');
   const [detailContest, setDetailContest] = useState(null);
 
-  // Dynamic backend data with static fallbacks
-  const [liveContest, setLiveContest] = useState(staticLiveContestData);
-  const [upcomingList, setUpcomingList] = useState(staticUpcomingContests);
-  const [pastList, setPastList] = useState(staticPastContestsData);
+  // Dynamic backend data
+  const [liveContests, setLiveContests] = useState([]);
+  const [upcomingList, setUpcomingList] = useState([]);
+  const [pastList, setPastList] = useState([]);
   const [userContestStats, setUserContestStats] = useState(staticUserStats);
   const [leaderboard, setLeaderboard] = useState(staticLeaderboardData);
 
@@ -246,24 +246,28 @@ export default function ContestPage() {
 
       if (res.ok) {
         const data = await res.json();
-        if (data.liveContest) setLiveContest(data.liveContest);
-        if (Array.isArray(data.upcomingContests) && data.upcomingContests.length > 0) {
-          setUpcomingList(data.upcomingContests);
-        }
-        if (Array.isArray(data.pastContests) && data.pastContests.length > 0) {
-          setPastList(data.pastContests);
-        }
+        const lives = Array.isArray(data.liveContests)
+          ? data.liveContests
+          : data.liveContest
+          ? [data.liveContest]
+          : [];
+        setLiveContests(lives);
+        setUpcomingList(Array.isArray(data.upcomingContests) ? data.upcomingContests : []);
+        setPastList(Array.isArray(data.pastContests) ? data.pastContests : []);
 
-        // Collect registered IDs
+        // Collect registered IDs across all categories
         const registered = new Set();
-        if (data.liveContest?.isRegistered) registered.add(data.liveContest.id);
-        (data.upcomingContests || []).forEach((c) => {
+        [...lives, ...(data.upcomingContests || []), ...(data.pastContests || [])].forEach((c) => {
           if (c.isRegistered) registered.add(c.id);
         });
         setRegisteredIds(registered);
       }
     } catch (err) {
       console.error('Error fetching contests:', err);
+      // Fallback to static data only if network fails completely
+      setLiveContests(staticLiveContestData ? [staticLiveContestData] : []);
+      setUpcomingList(staticUpcomingContests);
+      setPastList(staticPastContestsData);
     }
   }, [memoryToken]);
 
@@ -310,6 +314,19 @@ export default function ContestPage() {
 
   // Handle Enter Contest click
   const handleEnterContest = (contestToEnter) => {
+    if (contestToEnter.status !== 'live') {
+      showToast('This contest is not currently live.');
+      return;
+    }
+    if (!isLoggedIn) {
+      navigate('/login');
+      return;
+    }
+    const isReg = registeredIds.has(contestToEnter.id);
+    if (!isReg && contestToEnter.settings?.allowJoinAfterStart === false) {
+      showToast('Registration before contest start was required for this contest.');
+      return;
+    }
     setActiveSolvingContest(contestToEnter);
   };
 
@@ -342,15 +359,16 @@ export default function ContestPage() {
         showToast(data.message || 'Registered successfully!');
 
         // Update participant count in state
-        setUpcomingList((prev) =>
+        const updateList = (prev) =>
           prev.map((c) =>
             c.id === contestToRegister.id
-              ? { ...c, participants: (c.participants || 0) + 1, isRegistered: true }
+              ? { ...c, participants: data.participantsCount ?? (c.participants || 0) + 1, isRegistered: true }
               : c
-          )
-        );
+          );
+        setUpcomingList(updateList);
+        setLiveContests(updateList);
       } else {
-        showToast(data.message || 'Registration failed');
+        showToast(data.error || data.message || 'Registration failed');
       }
     } catch (err) {
       console.error('Registration error:', err);
@@ -361,11 +379,11 @@ export default function ContestPage() {
   };
 
   const allContests = useMemo(() => {
-    const live = liveContest ? [liveContest] : [];
+    const live = Array.isArray(liveContests) ? liveContests : [];
     const upcoming = Array.isArray(upcomingList) ? upcomingList : [];
     const past = Array.isArray(pastList) ? pastList : [];
     return [...live, ...upcoming, ...past];
-  }, [liveContest, upcomingList, pastList]);
+  }, [liveContests, upcomingList, pastList]);
 
   const filtered = useMemo(() => {
     let list = allContests;
@@ -456,13 +474,14 @@ export default function ContestPage() {
       </section>
 
       {/* ─── Live Now ─── */}
-      {liveContest && liveContest.status === 'live' && (
+      {liveContests.filter((c) => c.status === 'live').map((lc) => (
         <LiveSection
-          contest={liveContest}
+          key={lc.id}
+          contest={lc}
           onViewDetails={setDetailContest}
           onEnterContest={handleEnterContest}
         />
-      )}
+      ))}
 
       {/* ─── Next Contest Countdown ─── */}
       {nextContest && (
@@ -880,11 +899,35 @@ function LiveSection({ contest, onViewDetails, onEnterContest }) {
 }
 
 function ContestDetailModal({ contest, onClose, onRegister, onEnterContest, isRegistered, isRegistering }) {
+  const { memoryToken } = useAuth();
+  const [contestLeaderboard, setContestLeaderboard] = useState(null);
+
   useEffect(() => {
     const handler = (e) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
   }, [onClose]);
+
+  useEffect(() => {
+    if (!contest || contest.status === 'upcoming') {
+      setContestLeaderboard(null);
+      return;
+    }
+    const fetchLb = async () => {
+      try {
+        const headers = {};
+        if (memoryToken) headers['Authorization'] = `Bearer ${memoryToken}`;
+        const res = await fetch(`${API_URL}/api/contests/${contest.id}/leaderboard`, {
+          headers, credentials: 'include',
+        });
+        if (res.ok) {
+          const data = await res.json();
+          setContestLeaderboard(data);
+        }
+      } catch {}
+    };
+    fetchLb();
+  }, [contest, memoryToken]);
 
   if (!contest) return null;
 
@@ -897,12 +940,18 @@ function ContestDetailModal({ contest, onClose, onRegister, onEnterContest, isRe
         </div>
         <div className="modal-body">
           <p>{contest.description || 'Contest details coming soon.'}</p>
+          {contest.instructions && (
+            <>
+              <h3 className="modal-sub">Instructions</h3>
+              <p style={{ whiteSpace: 'pre-wrap', fontSize: '0.92rem' }}>{contest.instructions}</p>
+            </>
+          )}
           <div className="modal-meta-grid">
             <div className="modal-meta-item"><FiCalendar size={20} /> Date <strong>{formatDate(contest.date)}</strong></div>
             <div className="modal-meta-item"><FiClock size={20} /> Start <strong>{contest.startTime || 'TBD'}</strong></div>
             <div className="modal-meta-item"><FiClock size={20} /> Duration <strong>{contest.duration}</strong></div>
-            <div className="modal-meta-item"><FiLayers size={20} /> Problems <strong>{contest.problems}</strong></div>
-            <div className="modal-meta-item"><FiUsers size={20} /> Participants <strong>{contest.participants?.toLocaleString() || '—'}</strong></div>
+            <div className="modal-meta-item"><FiLayers size={20} /> Problems <strong>{contest.problems}{contest.totalPoints ? ` (${contest.totalPoints} pts)` : ''}</strong></div>
+            <div className="modal-meta-item"><FiUsers size={20} /> Participants <strong>{contest.participants?.toLocaleString() || '0'}</strong></div>
             <div className="modal-meta-item"><FiZap size={20} /> Difficulty <strong>{contest.difficulty}</strong></div>
           </div>
           {Array.isArray(contest.rules) && contest.rules.length > 0 && (
@@ -917,6 +966,27 @@ function ContestDetailModal({ contest, onClose, onRegister, onEnterContest, isRe
             <>
               <h3 className="modal-sub">Scoring</h3>
               <div className="modal-scoring">{contest.scoring}</div>
+            </>
+          )}
+          {contestLeaderboard && !contestLeaderboard.hidden && contestLeaderboard.entries?.length > 0 && (
+            <>
+              <h3 className="modal-sub">Contest Leaderboard</h3>
+              <div className="tp-list" style={{ marginBottom: 16 }}>
+                <div className="tp-row tp-row--header">
+                  <div className="tp-rank">Rank</div>
+                  <div className="tp-name">Participant</div>
+                  <div className="tp-stat">Solved</div>
+                  <div className="tp-score">Score</div>
+                </div>
+                {contestLeaderboard.entries.slice(0, 5).map((entry) => (
+                  <div key={entry.rank} className="tp-row">
+                    <div className="tp-rank">#{entry.rank}</div>
+                    <div className="tp-name">{entry.user}</div>
+                    <div className="tp-stat">{entry.solved}</div>
+                    <div className="tp-score">{entry.score}</div>
+                  </div>
+                ))}
+              </div>
             </>
           )}
           {contest.userRank != null && (

@@ -2,7 +2,7 @@ import { Outlet, NavLink, Link, useNavigate, useLocation } from 'react-router-do
 import { useAuth } from '../../context/AuthContext';
 import { useState, useEffect } from 'react';
 import {
-  FiGrid, FiUsers, FiFileText,
+  FiGrid, FiUsers, FiFileText, FiAward,
   FiBarChart2, FiSettings, FiLogOut, FiMenu, FiX, FiHome, FiStar
 } from 'react-icons/fi';
 import './AdminLayout.css';
@@ -28,6 +28,7 @@ export default function AdminLayout() {
       { path: '/admin', label: 'Dashboard', icon: <FiGrid size={18} />, exact: true },
       { path: '/admin/users', label: 'Users', icon: <FiUsers size={18} /> },
       { path: '/admin/questions', label: 'Questions', icon: <FiFileText size={18} /> },
+      { path: '/admin/contests', label: 'Contests', icon: <FiAward size={18} /> },
     ]},
     { section: 'Management', items: [
       { path: '/admin/analytics', label: 'Analytics', icon: <FiBarChart2 size={18} /> },

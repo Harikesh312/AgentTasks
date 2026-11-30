@@ -9,6 +9,7 @@ import evaluateRoutes from './routes/evaluate.js';
 import discussRoutes from './routes/discuss.js';
 import chatRoutes from './routes/chat.js';
 import adminRoutes from './routes/admin.js';
+import adminContestsRoutes from './routes/adminContests.js';
 import questionsRoutes from './routes/questions.js';
 import contestsRoutes from './routes/contests.js';
 import { seedAdminAndQuestions } from './utils/seedAdmin.js';
@@ -60,6 +61,7 @@ app.use('/api/agent', evaluateRoutes);
 app.use('/api/discuss', discussRoutes);
 app.use('/api/chats', chatRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/admin/contests', adminContestsRoutes);
 app.use('/api/questions', questionsRoutes);
 app.use('/api/contests', contestsRoutes);
 app.get('/api/health', (req, res) => {

@@ -245,10 +245,28 @@ export default function ContestSolvingWorkspace({ contest: initialContest, onExi
       });
 
       const result = await res.json();
+      if (!res.ok) {
+        setSubmitOutput({
+          verdict: 'Submission Rejected',
+          stderr: result.error || result.message || 'Could not submit solution',
+        });
+        showToast(result.error || result.message || 'Submission failed');
+        return;
+      }
+
       setSubmitOutput(result);
 
-      if (result.verdict === 'Accepted') {
-        showToast(`🎉 Accepted! +${result.points || currentProblem.points} Points`);
+      if (result.resultsHidden) {
+        showToast('Solution submitted! Results will be shown after the contest ends.');
+        setProblems((prev) =>
+          prev.map((p, idx) =>
+            idx === currentProblemIdx && p.status !== 'solved'
+              ? { ...p, status: 'attempted' }
+              : p
+          )
+        );
+      } else if (result.verdict === 'Accepted') {
+        showToast(`🎉 Accepted! +${result.points ?? currentProblem.points} Points`);
 
         // Update problem status in local state
         setProblems((prev) =>
@@ -257,7 +275,7 @@ export default function ContestSolvingWorkspace({ contest: initialContest, onExi
           )
         );
       } else {
-        showToast(`Verdict: ${result.verdict} (${result.passedCount}/${result.totalCount} passed)`);
+        showToast(`Verdict: ${result.verdict} (${result.passedCount ?? 0}/${result.totalCount ?? 0} passed)`);
         setProblems((prev) =>
           prev.map((p, idx) =>
             idx === currentProblemIdx && p.status !== 'solved'

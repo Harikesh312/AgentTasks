@@ -143,7 +143,7 @@ body:has(.ap-layout) {
    MAIN CONTENT
    ════════════════════════════ */
 .ap-main {
-  flex: 1; margin-left: var(--ap-sidebar-w);
+  flex: 1; min-width: 0; margin-left: var(--ap-sidebar-w);
   padding: 28px 32px 40px; min-height: 100vh; overflow-y: auto;
 }
 

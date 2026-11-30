@@ -17,6 +17,7 @@ import AdminQuestions from './pages/admin/AdminQuestions';
 import AdminAnalytics from './pages/admin/AdminAnalytics';
 import AdminSettings from './pages/admin/AdminSettings';
 import AdminReviews from './pages/admin/AdminReviews';
+import AdminContests from './pages/admin/AdminContests';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from './context/AuthContext';
 function ProtectedRoute({ children }) {
@@ -111,6 +112,7 @@ function App() {
             <Route path="questions" element={<AdminQuestions />} />
             <Route path="analytics" element={<AdminAnalytics />} />
             <Route path="reviews" element={<AdminReviews />} />
+            <Route path="contests" element={<AdminContests />} />
             <Route path="settings" element={<AdminSettings />} />
           </Route>
         </Routes>
