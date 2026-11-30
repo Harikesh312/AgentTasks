@@ -1,5 +1,6 @@
 import { useState, useMemo } from 'react';
 import { FiSearch, FiX } from 'react-icons/fi';
+import QuestionTypeIcon from './QuestionTypeIcon';
 import './FilterBar.css';
 
 const difficulties = ['All', 'Easy', 'Medium', 'Hard'];
@@ -12,7 +13,7 @@ const types = [
   { id: 'code-review', label: 'Code Review' },
   { id: 'system-scaling', label: 'System Scaling' },
 ];
-const categories = [
+const baseCategories = [
   'All',
   'UI Cloning',
   'Landing Page',
@@ -26,11 +27,21 @@ const categories = [
   'System Scaling',
 ];
 
-export default function FilterBar({ onFilter }) {
+export default function FilterBar({ onFilter, questions = [] }) {
   const [search, setSearch] = useState('');
   const [difficulty, setDifficulty] = useState('All');
   const [category, setCategory] = useState('All');
   const [questionType, setQuestionType] = useState('All');
+
+  const categories = useMemo(() => {
+    const set = new Set(baseCategories);
+    questions.forEach((q) => {
+      if (q?.category && q.category.trim()) {
+        set.add(q.category.trim());
+      }
+    });
+    return Array.from(set);
+  }, [questions]);
 
   const handleChange = (filterType, value) => {
     const newState = { search, difficulty, category, questionType };
@@ -79,10 +90,12 @@ export default function FilterBar({ onFilter }) {
             {types.map((t) => (
               <button
                 key={t.id}
+                type="button"
                 className={`chip ${questionType === t.id ? 'active' : ''}`}
                 onClick={() => handleChange('questionType', t.id)}
               >
-                {t.label}
+                {t.id !== 'All' && <QuestionTypeIcon type={t.id} size={13} />}
+                <span>{t.label}</span>
               </button>
             ))}
           </div>

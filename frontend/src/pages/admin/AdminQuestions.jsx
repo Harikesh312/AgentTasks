@@ -2,8 +2,38 @@ import { useState, useEffect, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { useAuth } from '../../context/AuthContext';
 import { API_URL } from '../../config';
-import { FiSave, FiCheckCircle, FiAlertCircle, FiPlus, FiSearch, FiFilter, FiEdit2, FiTrash2, FiEye, FiArrowLeft, FiX } from 'react-icons/fi';
+import { FiSave, FiCheckCircle, FiAlertCircle, FiPlus, FiSearch, FiFilter, FiEdit2, FiTrash2, FiEye, FiX } from 'react-icons/fi';
+import QuestionTypeIcon from '../../components/QuestionTypeIcon';
+import AdminSelect from './AdminSelect';
+import QuestionFormFields from './QuestionFormFields';
+import {
+  QUESTION_TYPES,
+  DIFFICULTIES,
+  DIFFICULTY_DOT_COLORS,
+  normalizeQuestionType,
+  getQuestionTypeLabel,
+  createEmptyFormData,
+  questionToFormData,
+  buildQuestionPayload,
+} from './questionFormUtils';
 import './AdminQuestions.css';
+
+function ViewCodeMap({ label, codeMap }) {
+  if (!codeMap || typeof codeMap !== 'object' || Object.keys(codeMap).length === 0) return null;
+  return (
+    <div className="ap-view-field">
+      <span className="ap-view-label">{label}</span>
+      <div className="apq-view-code-list">
+        {Object.entries(codeMap).map(([fname, code]) => (
+          <div key={fname} className="apq-view-code-item">
+            <div className="apq-view-code-fname">{fname}</div>
+            <pre className="apq-view-code-pre">{code}</pre>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 export default function AdminQuestions() {
   const { memoryToken } = useAuth();
@@ -17,23 +47,20 @@ export default function AdminQuestions() {
   const [listError, setListError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [difficultyFilter, setDifficultyFilter] = useState('All');
+  const [typeFilter, setTypeFilter] = useState('All');
 
   // Form state (for Add Question)
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState('');
   const [error, setError] = useState('');
-  const [formData, setFormData] = useState({
-    title: '', difficulty: 'Easy', category: '', description: '',
-    requirements: '', constraints: '', maxPromptTurns: 5,
-    isOptimizationTrap: false, referenceImage: '/images/references/placeholder.svg'
-  });
+  const [formData, setFormData] = useState(() => createEmptyFormData());
 
   // View modal state
   const [viewQuestion, setViewQuestion] = useState(null);
 
   // Edit modal state
   const [editQuestion, setEditQuestion] = useState(null);
-  const [editFormData, setEditFormData] = useState({});
+  const [editFormData, setEditFormData] = useState(() => createEmptyFormData());
   const [editLoading, setEditLoading] = useState(false);
   const [editError, setEditError] = useState('');
 
@@ -96,12 +123,19 @@ export default function AdminQuestions() {
 
   const filteredQuestions = useMemo(() => {
     return questions.filter((q) => {
-      const matchesSearch = q.title?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        q.category?.toLowerCase().includes(searchQuery.toLowerCase());
+      const qType = normalizeQuestionType(q.type);
+      const qTypeLabel = getQuestionTypeLabel(qType).toLowerCase();
+      const qSearch = searchQuery.toLowerCase();
+      const matchesSearch =
+        !qSearch ||
+        q.title?.toLowerCase().includes(qSearch) ||
+        q.category?.toLowerCase().includes(qSearch) ||
+        qTypeLabel.includes(qSearch);
       const matchesDiff = difficultyFilter === 'All' || q.difficulty === difficultyFilter;
-      return matchesSearch && matchesDiff;
+      const matchesType = typeFilter === 'All' || qType === typeFilter;
+      return matchesSearch && matchesDiff && matchesType;
     });
-  }, [questions, searchQuery, difficultyFilter]);
+  }, [questions, searchQuery, difficultyFilter, typeFilter]);
 
   const stats = useMemo(() => ({
     total: questions.length,
@@ -112,19 +146,10 @@ export default function AdminQuestions() {
 
   // ──── ADD QUESTION HANDLERS ────
 
-  const handleChange = (e) => {
-    const { name, value, type, checked } = e.target;
-    setFormData({ ...formData, [name]: type === 'checkbox' ? checked : value });
-  };
-
   const openAddModal = () => {
     setError('');
     setSuccess('');
-    setFormData({
-      title: '', difficulty: 'Easy', category: '', description: '',
-      requirements: '', constraints: '', maxPromptTurns: 5,
-      isOptimizationTrap: false, referenceImage: '/images/references/placeholder.svg'
-    });
+    setFormData(createEmptyFormData());
     setIsAddModalOpen(true);
   };
 
@@ -141,16 +166,7 @@ export default function AdminQuestions() {
     e.preventDefault();
     setLoading(true); setError(''); setSuccess('');
     try {
-      if (!formData.title.trim()) throw new Error('Title is required');
-      if (!formData.category.trim()) throw new Error('Category is required');
-      if (!formData.description.trim()) throw new Error('Description is required');
-
-      const processedData = {
-        ...formData,
-        requirements: formData.requirements.split('\n').filter(r => r.trim() !== ''),
-        constraints: formData.constraints.split('\n').filter(c => c.trim() !== ''),
-        maxPromptTurns: parseInt(formData.maxPromptTurns, 10) || 5
-      };
+      const processedData = buildQuestionPayload(formData);
       const res = await fetch(`${API_URL}/api/admin/questions`, {
         method: 'POST', headers: getJsonHeaders(), credentials: 'include',
         body: JSON.stringify(processedData)
@@ -159,11 +175,7 @@ export default function AdminQuestions() {
       const newQuestion = await res.json();
       setQuestions(prev => [newQuestion, ...prev]);
       setSuccess('Question created successfully!');
-      setFormData({
-        title: '', difficulty: 'Easy', category: '', description: '',
-        requirements: '', constraints: '', maxPromptTurns: 5,
-        isOptimizationTrap: false, referenceImage: '/images/references/placeholder.svg'
-      });
+      setFormData(createEmptyFormData());
       setTimeout(() => {
         setSuccess('');
         setIsAddModalOpen(false);
@@ -182,35 +194,14 @@ export default function AdminQuestions() {
   const handleEditOpen = (q) => {
     setEditError('');
     setEditQuestion(q);
-    setEditFormData({
-      title: q.title || '', difficulty: q.difficulty || 'Easy', category: q.category || '',
-      description: q.description || '',
-      requirements: Array.isArray(q.requirements) ? q.requirements.join('\n') : '',
-      constraints: Array.isArray(q.constraints) ? q.constraints.join('\n') : '',
-      maxPromptTurns: q.maxPromptTurns || 5, isOptimizationTrap: q.isOptimizationTrap || false,
-      referenceImage: q.referenceImage || '/images/references/placeholder.svg'
-    });
-  };
-
-  const handleEditChange = (e) => {
-    const { name, value, type, checked } = e.target;
-    setEditFormData({ ...editFormData, [name]: type === 'checkbox' ? checked : value });
+    setEditFormData(questionToFormData(q));
   };
 
   const handleEditSubmit = async (e) => {
     e.preventDefault();
     setEditLoading(true); setEditError('');
     try {
-      if (!editFormData.title?.trim()) throw new Error('Title is required');
-      if (!editFormData.category?.trim()) throw new Error('Category is required');
-      if (!editFormData.description?.trim()) throw new Error('Description is required');
-
-      const processedData = {
-        ...editFormData,
-        requirements: editFormData.requirements.split('\n').filter(r => r.trim() !== ''),
-        constraints: editFormData.constraints.split('\n').filter(c => c.trim() !== ''),
-        maxPromptTurns: parseInt(editFormData.maxPromptTurns, 10) || 5
-      };
+      const processedData = buildQuestionPayload(editFormData);
       const res = await fetch(`${API_URL}/api/admin/questions/${editQuestion.id}`, {
         method: 'PUT', headers: getJsonHeaders(), credentials: 'include',
         body: JSON.stringify(processedData)
@@ -285,12 +276,37 @@ export default function AdminQuestions() {
               <input type="text" className="ap-search" placeholder="Search questions..."
                 value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
             </div>
-            <div className="ap-filter-wrap">
-              <FiFilter size={15} className="ap-filter-ico" />
-              <select className="ap-filter-sel" value={difficultyFilter} onChange={(e) => setDifficultyFilter(e.target.value)}>
-                <option value="All">All Difficulties</option>
-                <option value="Easy">Easy</option><option value="Medium">Medium</option><option value="Hard">Hard</option>
-              </select>
+            <div className="ap-q-filters">
+              <AdminSelect
+                value={typeFilter}
+                onChange={setTypeFilter}
+                prefixIcon={<FiFilter size={14} />}
+                ariaLabel="Filter by Question Type"
+                className="aps-toolbar-select"
+                options={[
+                  { value: 'All', label: 'All Types' },
+                  ...QUESTION_TYPES.map((qt) => ({
+                    value: qt.value,
+                    label: qt.label,
+                    icon: <QuestionTypeIcon type={qt.value} size={14} />,
+                  })),
+                ]}
+              />
+              <AdminSelect
+                value={difficultyFilter}
+                onChange={setDifficultyFilter}
+                prefixIcon={<FiFilter size={14} />}
+                ariaLabel="Filter by Difficulty"
+                className="aps-toolbar-select"
+                options={[
+                  { value: 'All', label: 'All Difficulties' },
+                  ...DIFFICULTIES.map((diff) => ({
+                    value: diff,
+                    label: diff,
+                    dotColor: DIFFICULTY_DOT_COLORS[diff],
+                  })),
+                ]}
+              />
             </div>
           </div>
         </div>
@@ -313,7 +329,7 @@ export default function AdminQuestions() {
             <table className="ap-table">
               <thead>
                 <tr>
-                  <th>ID</th><th>Question</th><th>Category</th><th>Difficulty</th>
+                  <th>ID</th><th>Question</th><th>Type</th><th>Category</th><th>Difficulty</th>
                   <th style={{ textAlign: 'right' }}>Actions</th>
                 </tr>
               </thead>
@@ -322,9 +338,12 @@ export default function AdminQuestions() {
                   <tr key={q.id}>
                     <td style={{ color: 'var(--ap-text-muted)', fontWeight: 600 }}>#{q.id}</td>
                     <td><div style={{ fontWeight: 600, color: 'var(--ap-text)' }}>{q.title}</div></td>
+                    <td>
+                      <span className="ap-badge apq-badge-type">{getQuestionTypeLabel(q.type)}</span>
+                    </td>
                     <td>{q.category}</td>
                     <td>
-                      <span className={`ap-badge ap-badge-${q.difficulty.toLowerCase()}`}>{q.difficulty}</span>
+                      <span className={`ap-badge ap-badge-${(q.difficulty || 'Easy').toLowerCase()}`}>{q.difficulty}</span>
                     </td>
                     <td>
                       <div className="ap-action-btns">
@@ -382,125 +401,7 @@ export default function AdminQuestions() {
                 {success && <div className="ap-success-msg"><FiCheckCircle size={17} />{success}</div>}
                 {error && <div className="ap-error-msg"><FiAlertCircle size={17} />{error}</div>}
 
-                <div className="ap-q-row">
-                  <div className="ap-form-group" style={{ flex: 2 }}>
-                    <label className="ap-form-label">Title <span className="ap-required">*</span></label>
-                    <input
-                      type="text"
-                      name="title"
-                      className="ap-form-input"
-                      value={formData.title}
-                      onChange={handleChange}
-                      required
-                      placeholder="e.g. Build a Hero Section"
-                    />
-                  </div>
-                  <div className="ap-form-group" style={{ flex: 1 }}>
-                    <label className="ap-form-label">Category <span className="ap-required">*</span></label>
-                    <input
-                      type="text"
-                      name="category"
-                      className="ap-form-input"
-                      value={formData.category}
-                      onChange={handleChange}
-                      placeholder="e.g. Component"
-                      required
-                    />
-                  </div>
-                </div>
-
-                <div className="ap-q-row">
-                  <div className="ap-form-group" style={{ flex: 1 }}>
-                    <label className="ap-form-label">Difficulty</label>
-                    <select
-                      name="difficulty"
-                      className="ap-form-select"
-                      value={formData.difficulty}
-                      onChange={handleChange}
-                    >
-                      <option value="Easy">Easy</option>
-                      <option value="Medium">Medium</option>
-                      <option value="Hard">Hard</option>
-                    </select>
-                  </div>
-                  <div className="ap-form-group" style={{ flex: 1 }}>
-                    <label className="ap-form-label">Max Prompt Turns</label>
-                    <input
-                      type="number"
-                      name="maxPromptTurns"
-                      className="ap-form-input"
-                      value={formData.maxPromptTurns}
-                      onChange={handleChange}
-                      min="1"
-                      required
-                    />
-                  </div>
-                  <div className="ap-form-group" style={{ flex: 1 }}>
-                    <label className="ap-form-label">Reference Image Path</label>
-                    <input
-                      type="text"
-                      name="referenceImage"
-                      className="ap-form-input"
-                      value={formData.referenceImage}
-                      onChange={handleChange}
-                      placeholder="/images/references/..."
-                    />
-                  </div>
-                </div>
-
-                <div className="ap-q-checkbox">
-                  <input
-                    type="checkbox"
-                    id="isOptimizationTrap"
-                    name="isOptimizationTrap"
-                    checked={formData.isOptimizationTrap}
-                    onChange={handleChange}
-                    className="ap-checkbox"
-                  />
-                  <label htmlFor="isOptimizationTrap" className="ap-checkbox-label">Is Optimization Trap?</label>
-                </div>
-
-                <div className="ap-form-group">
-                  <label className="ap-form-label">Description <span className="ap-required">*</span></label>
-                  <textarea
-                    name="description"
-                    className="ap-form-textarea"
-                    value={formData.description}
-                    onChange={handleChange}
-                    rows="3"
-                    required
-                    placeholder="Describe the question in detail..."
-                  />
-                </div>
-
-                <div className="ap-q-row">
-                  <div className="ap-form-group" style={{ flex: 1 }}>
-                    <label className="ap-form-label">
-                      Requirements <span style={{ fontWeight: 400, color: 'var(--ap-text-muted)' }}>(one per line)</span>
-                    </label>
-                    <textarea
-                      name="requirements"
-                      className="ap-form-textarea"
-                      value={formData.requirements}
-                      onChange={handleChange}
-                      rows="4"
-                      placeholder={"Full-width hero section...\nPrimary CTA button..."}
-                    />
-                  </div>
-                  <div className="ap-form-group" style={{ flex: 1 }}>
-                    <label className="ap-form-label">
-                      Constraints <span style={{ fontWeight: 400, color: 'var(--ap-text-muted)' }}>(one per line)</span>
-                    </label>
-                    <textarea
-                      name="constraints"
-                      className="ap-form-textarea"
-                      value={formData.constraints}
-                      onChange={handleChange}
-                      rows="4"
-                      placeholder={"No external CSS frameworks...\nUse semantic HTML..."}
-                    />
-                  </div>
-                </div>
+                <QuestionFormFields formData={formData} setFormData={setFormData} idPrefix="add" />
               </div>
 
               <div className="apq-modal-footer">
@@ -544,13 +445,19 @@ export default function AdminQuestions() {
               </div>
               <div className="ap-view-row">
                 <div className="ap-view-field" style={{ flex: 1 }}>
+                  <span className="ap-view-label">Question Type</span>
+                  <span className="ap-view-value">
+                    <span className="ap-badge apq-badge-type">{getQuestionTypeLabel(viewQuestion.type)}</span>
+                  </span>
+                </div>
+                <div className="ap-view-field" style={{ flex: 1 }}>
                   <span className="ap-view-label">Category</span>
                   <span className="ap-view-value">{viewQuestion.category}</span>
                 </div>
                 <div className="ap-view-field" style={{ flex: 1 }}>
                   <span className="ap-view-label">Difficulty</span>
                   <span className="ap-view-value">
-                    <span className={`ap-badge ap-badge-${viewQuestion.difficulty.toLowerCase()}`}>{viewQuestion.difficulty}</span>
+                    <span className={`ap-badge ap-badge-${(viewQuestion.difficulty || 'Easy').toLowerCase()}`}>{viewQuestion.difficulty}</span>
                   </span>
                 </div>
               </div>
@@ -558,6 +465,98 @@ export default function AdminQuestions() {
                 <span className="ap-view-label">Description</span>
                 <span className="ap-view-value ap-view-desc">{viewQuestion.description}</span>
               </div>
+
+              {/* Type-specific details */}
+              {normalizeQuestionType(viewQuestion.type) === 'debugging' && (
+                <>
+                  {viewQuestion.expectedBehavior && (
+                    <div className="ap-view-field">
+                      <span className="ap-view-label">Expected Behavior</span>
+                      <span className="ap-view-value ap-view-desc">{viewQuestion.expectedBehavior}</span>
+                    </div>
+                  )}
+                  <ViewCodeMap label="Buggy Code" codeMap={viewQuestion.buggyCode} />
+                  {viewQuestion.bugDescriptions?.length > 0 && (
+                    <div className="ap-view-field">
+                      <span className="ap-view-label">Known Bug Descriptions</span>
+                      <ul className="ap-view-list">{viewQuestion.bugDescriptions.map((b, i) => <li key={i}>{b}</li>)}</ul>
+                    </div>
+                  )}
+                </>
+              )}
+
+              {normalizeQuestionType(viewQuestion.type) === 'testing' && (
+                <>
+                  {viewQuestion.functionSpec && (
+                    <div className="ap-view-field">
+                      <span className="ap-view-label">Function Specification</span>
+                      <span className="ap-view-value ap-view-desc">{viewQuestion.functionSpec}</span>
+                    </div>
+                  )}
+                  {viewQuestion.functionCode && (
+                    <ViewCodeMap label="Function Code" codeMap={{ 'implementation.js': viewQuestion.functionCode }} />
+                  )}
+                </>
+              )}
+
+              {normalizeQuestionType(viewQuestion.type) === 'optimization' && (
+                <>
+                  <div className="ap-view-row">
+                    <div className="ap-view-field" style={{ flex: 1 }}>
+                      <span className="ap-view-label">Original Complexity</span>
+                      <span className="ap-view-value">{viewQuestion.originalComplexity || '—'}</span>
+                    </div>
+                    <div className="ap-view-field" style={{ flex: 1 }}>
+                      <span className="ap-view-label">Performance Target</span>
+                      <span className="ap-view-value">{viewQuestion.performanceTarget || '—'}</span>
+                    </div>
+                  </div>
+                  <ViewCodeMap label="Slow Code" codeMap={viewQuestion.slowCode} />
+                </>
+              )}
+
+              {normalizeQuestionType(viewQuestion.type) === 'code-review' && (
+                <>
+                  <ViewCodeMap label="Code to Review" codeMap={viewQuestion.reviewCode} />
+                  {viewQuestion.knownIssues?.length > 0 && (
+                    <div className="ap-view-field">
+                      <span className="ap-view-label">Known Issues ({viewQuestion.knownIssues.length})</span>
+                      <ul className="ap-view-list">
+                        {viewQuestion.knownIssues.map((iss, i) => (
+                          <li key={i}>
+                            <strong>[{iss.severity} / {iss.category}]</strong> {iss.location ? `(${iss.location}) ` : ''}{iss.description}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </>
+              )}
+
+              {normalizeQuestionType(viewQuestion.type) === 'system-scaling' && (
+                <>
+                  {viewQuestion.scalingScenario && (
+                    <div className="ap-view-field">
+                      <span className="ap-view-label">Scaling Scenario</span>
+                      <span className="ap-view-value ap-view-desc">{viewQuestion.scalingScenario}</span>
+                    </div>
+                  )}
+                  <ViewCodeMap label="Prototype Code" codeMap={viewQuestion.prototypeCode} />
+                  {viewQuestion.scalingRequirements?.length > 0 && (
+                    <div className="ap-view-field">
+                      <span className="ap-view-label">Scaling Requirements</span>
+                      <ul className="ap-view-list">{viewQuestion.scalingRequirements.map((r, i) => <li key={i}>{r}</li>)}</ul>
+                    </div>
+                  )}
+                  {viewQuestion.expectedPatterns?.length > 0 && (
+                    <div className="ap-view-field">
+                      <span className="ap-view-label">Expected Patterns</span>
+                      <span className="ap-view-value">{viewQuestion.expectedPatterns.join(', ')}</span>
+                    </div>
+                  )}
+                </>
+              )}
+
               {viewQuestion.requirements?.length > 0 && (
                 <div className="ap-view-field">
                   <span className="ap-view-label">Requirements</span>
@@ -580,7 +579,7 @@ export default function AdminQuestions() {
                   <span className="ap-view-value">{viewQuestion.isOptimizationTrap ? 'Yes' : 'No'}</span>
                 </div>
               </div>
-              {viewQuestion.referenceImage && (
+              {normalizeQuestionType(viewQuestion.type) === 'ui-generation' && viewQuestion.referenceImage && (
                 <div className="ap-view-field">
                   <span className="ap-view-label">Reference Image</span>
                   <span className="ap-view-value" style={{ fontSize: '0.82rem', wordBreak: 'break-all' }}>{viewQuestion.referenceImage}</span>
@@ -610,55 +609,7 @@ export default function AdminQuestions() {
               <div className="apq-modal-body">
                 {editError && <div className="ap-error-msg"><FiAlertCircle size={16} /> {editError}</div>}
 
-                <div className="ap-form-group">
-                  <label className="ap-form-label">Title <span className="ap-required">*</span></label>
-                  <input type="text" name="title" className="ap-form-input" value={editFormData.title} onChange={handleEditChange} required placeholder="Question title" />
-                </div>
-
-                <div style={{ display: 'flex', gap: '12px' }}>
-                  <div className="ap-form-group" style={{ flex: 1 }}>
-                    <label className="ap-form-label">Category <span className="ap-required">*</span></label>
-                    <input type="text" name="category" className="ap-form-input" value={editFormData.category} onChange={handleEditChange} required placeholder="e.g. Component" />
-                  </div>
-                  <div className="ap-form-group" style={{ flex: 1 }}>
-                    <label className="ap-form-label">Difficulty</label>
-                    <select name="difficulty" className="ap-form-select" value={editFormData.difficulty} onChange={handleEditChange}>
-                      <option value="Easy">Easy</option><option value="Medium">Medium</option><option value="Hard">Hard</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div className="ap-form-group">
-                  <label className="ap-form-label">Description <span className="ap-required">*</span></label>
-                  <textarea name="description" className="ap-form-textarea" value={editFormData.description} onChange={handleEditChange} rows="3" required placeholder="Describe the question in detail..." />
-                </div>
-
-                <div style={{ display: 'flex', gap: '12px' }}>
-                  <div className="ap-form-group" style={{ flex: 1 }}>
-                    <label className="ap-form-label">Requirements <span style={{ fontWeight: 400, color: 'var(--ap-text-muted)' }}>(one per line)</span></label>
-                    <textarea name="requirements" className="ap-form-textarea" value={editFormData.requirements} onChange={handleEditChange} rows="4" placeholder={"Full-width hero section...\nPrimary CTA button..."} />
-                  </div>
-                  <div className="ap-form-group" style={{ flex: 1 }}>
-                    <label className="ap-form-label">Constraints <span style={{ fontWeight: 400, color: 'var(--ap-text-muted)' }}>(one per line)</span></label>
-                    <textarea name="constraints" className="ap-form-textarea" value={editFormData.constraints} onChange={handleEditChange} rows="4" placeholder={"No external CSS frameworks...\nUse semantic HTML..."} />
-                  </div>
-                </div>
-
-                <div style={{ display: 'flex', gap: '12px', alignItems: 'flex-end' }}>
-                  <div className="ap-form-group" style={{ flex: 1 }}>
-                    <label className="ap-form-label">Max Prompt Turns</label>
-                    <input type="number" name="maxPromptTurns" className="ap-form-input" value={editFormData.maxPromptTurns} onChange={handleEditChange} min="1" />
-                  </div>
-                  <div className="ap-form-group" style={{ flex: 1 }}>
-                    <label className="ap-form-label">Reference Image Path</label>
-                    <input type="text" name="referenceImage" className="ap-form-input" value={editFormData.referenceImage} onChange={handleEditChange} placeholder="/images/references/..." />
-                  </div>
-                </div>
-
-                <div className="ap-q-checkbox">
-                  <input type="checkbox" id="editIsOptimizationTrap" name="isOptimizationTrap" checked={editFormData.isOptimizationTrap} onChange={handleEditChange} className="ap-checkbox" />
-                  <label htmlFor="editIsOptimizationTrap" className="ap-checkbox-label">Is Optimization Trap?</label>
-                </div>
+                <QuestionFormFields formData={editFormData} setFormData={setEditFormData} idPrefix="edit" />
               </div>
 
               <div className="apq-modal-footer">

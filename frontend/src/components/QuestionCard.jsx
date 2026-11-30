@@ -3,7 +3,7 @@ import { FiAlertTriangle } from 'react-icons/fi';
 import { useAuth } from '../context/AuthContext';
 import QuestionStatus from './QuestionStatus';
 import QuestionThumbnail from './QuestionThumbnail';
-import QuestionTypeIcon, { formatQuestionType } from './QuestionTypeIcon';
+import QuestionTypeIcon, { formatQuestionType, normalizeQuestionType } from './QuestionTypeIcon';
 import './QuestionCard.css';
 
 export default function QuestionCard({ question, index }) {
@@ -11,12 +11,12 @@ export default function QuestionCard({ question, index }) {
   const { completedQuestions } = useAuth();
   
   const solved = completedQuestions.includes(id);
-  const qType = type || 'ui-generation';
+  const qType = normalizeQuestionType(type);
 
   return (
     <Link 
       to={`/questions/${id}`} 
-      className={`question-row diff-${difficulty.toLowerCase()} ${solved ? 'completed-row' : ''}`} 
+      className={`question-row diff-${(difficulty || 'Easy').toLowerCase()} ${solved ? 'completed-row' : ''}`} 
       id={`question-${id}`} 
       style={{ animationDelay: `${index * 0.03}s` }}
     >
@@ -27,7 +27,7 @@ export default function QuestionCard({ question, index }) {
         {qType === 'ui-generation' ? (
           <QuestionThumbnail referenceImage={referenceImage} title={title} />
         ) : (
-          <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg-secondary)', borderRadius: '6px', color: 'var(--primary)' }}>
+          <div className="q-type-thumb">
             <QuestionTypeIcon type={qType} size={24} />
           </div>
         )}
@@ -44,10 +44,10 @@ export default function QuestionCard({ question, index }) {
       </div>
       <div className="q-badges-cell">
         <div className="q-difficulty">
-          <span className={`badge badge-${difficulty.toLowerCase()}`}>{difficulty}</span>
+          <span className={`badge badge-${(difficulty || 'Easy').toLowerCase()}`}>{difficulty}</span>
         </div>
         <div className="q-category">
-          <span className="category-tag" style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border)' }}>
+          <span className="category-tag q-type-tag" title={formatQuestionType(qType)}>
             {formatQuestionType(qType)}
           </span>
           <span className="category-tag" title={category}>{category}</span>

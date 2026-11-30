@@ -19,7 +19,7 @@ import FullPreviewModal from '../components/FullPreviewModal';
 import BenchmarkPanel from '../components/BenchmarkPanel';
 import TestResultsPanel from '../components/TestResultsPanel';
 import { renderTypePanel } from '../components/question-types/TypePanels';
-import { formatQuestionType } from '../components/QuestionTypeIcon';
+import { formatQuestionType, normalizeQuestionType } from '../components/QuestionTypeIcon';
 import { useAuth } from '../context/AuthContext';
 import './QuestionDetailPage.css';
 
@@ -113,7 +113,7 @@ export default function QuestionDetailPage() {
   // Auto-evaluate when new preview arrives (Part 4/5)
   useEffect(() => {
     if (!currentPreview || currentTurn === 0 || !agentRun) return;
-    if (question && question.type && question.type !== 'ui-generation') return;
+    if (question && normalizeQuestionType(question.type) !== 'ui-generation') return;
     setPreviewEvalLoading(true);
     setPreviewEvaluation(null);
     const timer = setTimeout(() => {
@@ -166,29 +166,31 @@ export default function QuestionDetailPage() {
     );
   }
 
+  const qType = normalizeQuestionType(question.type);
+
   // Build context string from question for the AI
   let questionContext = `Build a solution for: "${question.title}"\nDescription: ${question.description}\nRequirements:\n${question.requirements?.map((r) => `- ${r}`).join('\n') || 'None'}\nConstraints:\n${question.constraints?.map((c) => `- ${c}`).join('\n') || 'None'}`;
 
-  if (question.type === 'debugging' && question.buggyCode) {
+  if (qType === 'debugging' && question.buggyCode) {
     questionContext += `\n\nBuggy Code Provided:\n`;
     Object.entries(question.buggyCode).forEach(([file, code]) => {
       questionContext += `--- ${file} ---\n${code}\n\n`;
     });
     questionContext += `Expected Behavior: ${question.expectedBehavior}`;
-  } else if (question.type === 'testing' && question.functionCode) {
+  } else if (qType === 'testing' && question.functionCode) {
     questionContext += `\n\nFunction to Test:\n${question.functionCode}\n\nSpecification:\n${question.functionSpec}`;
-  } else if (question.type === 'optimization' && question.slowCode) {
+  } else if (qType === 'optimization' && question.slowCode) {
     questionContext += `\n\nSlow Code to Optimize:\n`;
     Object.entries(question.slowCode).forEach(([file, code]) => {
       questionContext += `--- ${file} ---\n${code}\n\n`;
     });
     questionContext += `Performance Target: ${question.performanceTarget}`;
-  } else if (question.type === 'code-review' && question.reviewCode) {
+  } else if (qType === 'code-review' && question.reviewCode) {
     questionContext += `\n\nCode to Review:\n`;
     Object.entries(question.reviewCode).forEach(([file, code]) => {
       questionContext += `--- ${file} ---\n${code}\n\n`;
     });
-  } else if (question.type === 'system-scaling' && question.prototypeCode) {
+  } else if (qType === 'system-scaling' && question.prototypeCode) {
     questionContext += `\n\nPrototype Code:\n`;
     Object.entries(question.prototypeCode).forEach(([file, code]) => {
       questionContext += `--- ${file} ---\n${code}\n\n`;
@@ -224,7 +226,7 @@ export default function QuestionDetailPage() {
     if (!hasGeneratedOutput || isSubmittingEval) return;
     setIsSubmittingEval(true);
 
-    if (question.type === 'ui-generation' || !question.type) {
+    if (qType === 'ui-generation') {
       setTimeout(() => {
         setShowEval(true);
         const evalData = agentRun
@@ -246,7 +248,7 @@ export default function QuestionDetailPage() {
         credentials: 'include',
         body: JSON.stringify({
           questionId: question.id,
-          questionType: question.type,
+          questionType: qType,
           studentCode: currentFiles,
           studentTests: currentFiles?.['test.js'] || currentFiles?.['tests.js'] || null,
           studentReview: currentTypeData?.issues || null,
@@ -289,15 +291,15 @@ export default function QuestionDetailPage() {
     { key: 'files', label: 'Files', icon: <FiFolder size={18} /> },
   ];
 
-  if (question.type === 'ui-generation' || !question.type) {
+  if (qType === 'ui-generation') {
     tabs.push({ key: 'preview', label: 'Preview', icon: <FiMonitor size={18} /> });
   }
 
-  if (question.type === 'optimization') {
+  if (qType === 'optimization') {
     tabs.push({ key: 'benchmark', label: 'Benchmark', icon: <FiActivity size={18} /> });
   }
 
-  if (['debugging', 'testing', 'code-review', 'system-scaling'].includes(question.type)) {
+  if (['debugging', 'testing', 'code-review', 'system-scaling'].includes(qType)) {
     tabs.push({ key: 'results', label: 'Analysis', icon: <FiCheckCircle size={18} /> });
   }
 
@@ -321,7 +323,7 @@ export default function QuestionDetailPage() {
             {/* Title bar */}
             <div className="qd-title-bar">
               <div className="qd-tags">
-                <span className={`badge badge-${question.difficulty.toLowerCase()}`}>
+                <span className={`badge badge-${(question.difficulty || 'Easy').toLowerCase()}`}>
                   {question.difficulty}
                 </span>
                 <span className="category-tag">{question.category}</span>
@@ -342,10 +344,10 @@ export default function QuestionDetailPage() {
             {/* Metadata Row */}
             <div className="qd-metadata-row">
               <div className="qd-metadata-item">
-                <FiClock size={14} /> ~{Math.ceil(question.maxPromptTurns * 1.5)} min
+                <FiClock size={14} /> ~{Math.ceil((question.maxPromptTurns || 5) * 1.5)} min
               </div>
               <div className="qd-metadata-item">
-                <FiCode size={14} /> {formatQuestionType(question.type)}
+                <FiCode size={14} /> {formatQuestionType(qType)}
               </div>
             </div>
 
@@ -361,20 +363,22 @@ export default function QuestionDetailPage() {
 
 
             {/* Requirements */}
-            <div className="qd-section">
-              <div className="qd-section-header">
-                <h3 className="qd-section-title"><FiClipboard size={18} /> Requirements</h3>
-                <span className="qd-req-count">{question.requirements.length} Items</span>
+            {(question.requirements || []).length > 0 && (
+              <div className="qd-section">
+                <div className="qd-section-header">
+                  <h3 className="qd-section-title"><FiClipboard size={18} /> Requirements</h3>
+                  <span className="qd-req-count">{question.requirements.length} Items</span>
+                </div>
+                <ul className="qd-req-list">
+                  {question.requirements.map((req, i) => (
+                    <li key={i} className="qd-req-item">
+                      <div className="qd-req-badge">{i + 1}</div>
+                      <span>{req}</span>
+                    </li>
+                  ))}
+                </ul>
               </div>
-              <ul className="qd-req-list">
-                {question.requirements.map((req, i) => (
-                  <li key={i} className="qd-req-item">
-                    <div className="qd-req-badge">{i + 1}</div>
-                    <span>{req}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
+            )}
 
             {/* Constraints / Tips */}
             {question.constraints && question.constraints.length > 0 && (
@@ -467,13 +471,13 @@ export default function QuestionDetailPage() {
                 onSubmitSolution={handleSubmit}
                 isSubmitEnabled={hasGeneratedOutput}
                 isSubmittingEval={isSubmittingEval}
-                questionType={question.type}
+                questionType={qType}
               />
             </div>
             {activeTab === 'files' && (
               <FileExplorer
                 files={currentFiles}
-                questionType={question.type}
+                questionType={qType}
                 onDownload={handleDownload}
                 onGoToChat={() => setActiveTab('chat')}
                 onOpenPreview={() => setActiveTab('preview')}
@@ -497,7 +501,7 @@ export default function QuestionDetailPage() {
               <BenchmarkPanel typeData={currentTypeData} />
             )}
             {activeTab === 'results' && (
-              <TestResultsPanel typeData={currentTypeData} questionType={question.type} />
+              <TestResultsPanel typeData={currentTypeData} questionType={qType} />
             )}
             {activeTab === 'discuss' && (
               <QuestionDiscussTab
@@ -532,7 +536,7 @@ export default function QuestionDetailPage() {
             <EvaluationCard
               evaluation={evaluation}
               questionId={question.id}
-              questionType={question.type || 'ui-generation'}
+              questionType={qType}
               onTryAgain={handleTryAgain}
             />
           </div>

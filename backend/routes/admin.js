@@ -148,6 +148,21 @@ router.delete('/users/:id', async (req, res) => {
   }
 });
 
+const VALID_QUESTION_TYPES = [
+  'ui-generation',
+  'debugging',
+  'testing',
+  'optimization',
+  'code-review',
+  'system-scaling',
+];
+const VALID_DIFFICULTIES = ['Easy', 'Medium', 'Hard'];
+
+function normalizeQuestionType(type) {
+  if (!type) return 'ui-generation';
+  return String(type).trim().toLowerCase().replace(/[\s_]+/g, '-');
+}
+
 // @route   POST /api/admin/questions
 // @desc    Add a new question
 // @access  Private/Admin
@@ -177,55 +192,93 @@ router.post('/questions', async (req, res) => {
       slowCode,
       performanceTarget,
       originalComplexity,
+      benchmarkInputSize,
       reviewCode,
       knownIssues,
       prototypeCode,
       scalingScenario,
       scalingRequirements,
       expectedPatterns,
+      testCases,
     } = req.body;
+
+    const normalizedType = normalizeQuestionType(type);
+
+    if (!title?.trim() || !category?.trim() || !description?.trim()) {
+      return res.status(400).json({ message: 'Title, category, and description are required' });
+    }
+    if (!VALID_DIFFICULTIES.includes(difficulty)) {
+      return res.status(400).json({ message: 'Difficulty must be Easy, Medium, or Hard' });
+    }
+    if (!VALID_QUESTION_TYPES.includes(normalizedType)) {
+      return res.status(400).json({ message: 'Invalid question type' });
+    }
 
     // Auto-increment ID based on highest existing ID
     const lastQuestion = await Question.findOne().sort({ id: -1 });
     const newId = lastQuestion ? lastQuestion.id + 1 : 1;
 
-    const question = await Question.create({
+    const parsedBugCount = bugCount !== undefined && bugCount !== '' ? Number(bugCount) : undefined;
+    const parsedBenchmarkSize = benchmarkInputSize !== undefined && benchmarkInputSize !== '' ? Number(benchmarkInputSize) : undefined;
+
+    const questionData = {
       id: newId,
-      title,
+      title: title.trim(),
       difficulty,
-      category,
-      type: type || 'ui-generation',
-      isOptimizationTrap: isOptimizationTrap || false,
+      category: category.trim(),
+      type: normalizedType,
+      isOptimizationTrap: Boolean(isOptimizationTrap),
       avgAttempts: avgAttempts || 0,
-      description,
-      referenceImage: (!type || type === 'ui-generation') ? (referenceImage || '/images/references/placeholder.svg') : undefined,
-      requirements: requirements || [],
-      constraints: constraints || [],
-      requiredContent: requiredContent || {},
-      maxPromptTurns: maxPromptTurns || 5,
-      buggyCode,
-      bugCount,
-      bugDescriptions,
-      expectedBehavior,
-      functionCode,
-      functionSpec,
-      mutantImplementations,
-      correctImplementation,
-      slowCode,
-      performanceTarget,
-      originalComplexity,
-      reviewCode,
-      knownIssues,
-      prototypeCode,
-      scalingScenario,
-      scalingRequirements,
-      expectedPatterns,
-    });
+      description: description.trim(),
+      requirements: Array.isArray(requirements) ? requirements : [],
+      constraints: Array.isArray(constraints) ? constraints : [],
+      maxPromptTurns: parseInt(maxPromptTurns, 10) || 5,
+    };
+
+    if (normalizedType === 'ui-generation') {
+      questionData.referenceImage = referenceImage?.trim() || '/images/references/placeholder.svg';
+      questionData.requiredContent = requiredContent || {};
+    } else if (normalizedType === 'debugging') {
+      questionData.buggyCode = buggyCode || {};
+      if (!Number.isNaN(parsedBugCount) && parsedBugCount !== undefined) {
+        questionData.bugCount = parsedBugCount;
+      } else if (Array.isArray(bugDescriptions) && bugDescriptions.length > 0) {
+        questionData.bugCount = bugDescriptions.length;
+      }
+      questionData.bugDescriptions = Array.isArray(bugDescriptions) ? bugDescriptions : [];
+      questionData.expectedBehavior = expectedBehavior || '';
+    } else if (normalizedType === 'testing') {
+      questionData.functionCode = functionCode || '';
+      questionData.functionSpec = functionSpec || '';
+      questionData.correctImplementation = correctImplementation || functionCode || '';
+      questionData.mutantImplementations = Array.isArray(mutantImplementations) ? mutantImplementations : [];
+    } else if (normalizedType === 'optimization') {
+      questionData.slowCode = slowCode || {};
+      questionData.performanceTarget = performanceTarget || '';
+      questionData.originalComplexity = originalComplexity || '';
+      if (!Number.isNaN(parsedBenchmarkSize) && parsedBenchmarkSize !== undefined) {
+        questionData.benchmarkInputSize = parsedBenchmarkSize;
+      }
+    } else if (normalizedType === 'code-review') {
+      questionData.reviewCode = reviewCode || {};
+      questionData.knownIssues = Array.isArray(knownIssues) ? knownIssues : [];
+    } else if (normalizedType === 'system-scaling') {
+      questionData.prototypeCode = prototypeCode || {};
+      questionData.scalingScenario = scalingScenario || '';
+      questionData.scalingRequirements = Array.isArray(scalingRequirements) ? scalingRequirements : [];
+      questionData.expectedPatterns = Array.isArray(expectedPatterns) ? expectedPatterns : [];
+    }
+
+    if (Array.isArray(testCases) && testCases.length > 0) {
+      questionData.testCases = testCases;
+    }
+
+    const question = await Question.create(questionData);
 
     res.status(201).json(question);
   } catch (error) {
     console.error(error);
-    res.status(500).json({ message: 'Server error creating question' });
+    res.status(500).json({ message: error.message || 'Server error creating question' });
   }
 });
 
@@ -242,26 +295,72 @@ router.put('/questions/:id', async (req, res) => {
     }
 
     const {
-      title, difficulty, category, description, referenceImage,
-      requirements, constraints, requiredContent, maxPromptTurns, isOptimizationTrap
+      title, difficulty, category, type, description, referenceImage,
+      requirements, constraints, requiredContent, maxPromptTurns, isOptimizationTrap,
+      buggyCode, bugCount, bugDescriptions, expectedBehavior,
+      functionCode, functionSpec, mutantImplementations, correctImplementation,
+      slowCode, performanceTarget, originalComplexity, benchmarkInputSize,
+      reviewCode, knownIssues,
+      prototypeCode, scalingScenario, scalingRequirements, expectedPatterns,
+      testCases,
     } = req.body;
 
+    if (type !== undefined) {
+      const normalizedType = normalizeQuestionType(type);
+      if (!VALID_QUESTION_TYPES.includes(normalizedType)) {
+        return res.status(400).json({ message: 'Invalid question type' });
+      }
+      question.type = normalizedType;
+    }
+    if (difficulty !== undefined) {
+      if (!VALID_DIFFICULTIES.includes(difficulty)) {
+        return res.status(400).json({ message: 'Difficulty must be Easy, Medium, or Hard' });
+      }
+      question.difficulty = difficulty;
+    }
+
     if (title !== undefined) question.title = title;
-    if (difficulty !== undefined) question.difficulty = difficulty;
     if (category !== undefined) question.category = category;
     if (description !== undefined) question.description = description;
     if (referenceImage !== undefined) question.referenceImage = referenceImage;
     if (requirements !== undefined) question.requirements = requirements;
     if (constraints !== undefined) question.constraints = constraints;
     if (requiredContent !== undefined) question.requiredContent = requiredContent;
-    if (maxPromptTurns !== undefined) question.maxPromptTurns = maxPromptTurns;
+    if (maxPromptTurns !== undefined) question.maxPromptTurns = parseInt(maxPromptTurns, 10) || 5;
     if (isOptimizationTrap !== undefined) question.isOptimizationTrap = isOptimizationTrap;
+
+    if (buggyCode !== undefined) question.buggyCode = buggyCode;
+    if (bugCount !== undefined) question.bugCount = bugCount === '' ? undefined : Number(bugCount);
+    if (bugDescriptions !== undefined) question.bugDescriptions = bugDescriptions;
+    if (expectedBehavior !== undefined) question.expectedBehavior = expectedBehavior;
+
+    if (functionCode !== undefined) question.functionCode = functionCode;
+    if (functionSpec !== undefined) question.functionSpec = functionSpec;
+    if (mutantImplementations !== undefined) question.mutantImplementations = mutantImplementations;
+    if (correctImplementation !== undefined) question.correctImplementation = correctImplementation;
+
+    if (slowCode !== undefined) question.slowCode = slowCode;
+    if (performanceTarget !== undefined) question.performanceTarget = performanceTarget;
+    if (originalComplexity !== undefined) question.originalComplexity = originalComplexity;
+    if (benchmarkInputSize !== undefined) {
+      question.benchmarkInputSize = benchmarkInputSize === '' ? undefined : Number(benchmarkInputSize);
+    }
+
+    if (reviewCode !== undefined) question.reviewCode = reviewCode;
+    if (knownIssues !== undefined) question.knownIssues = knownIssues;
+
+    if (prototypeCode !== undefined) question.prototypeCode = prototypeCode;
+    if (scalingScenario !== undefined) question.scalingScenario = scalingScenario;
+    if (scalingRequirements !== undefined) question.scalingRequirements = scalingRequirements;
+    if (expectedPatterns !== undefined) question.expectedPatterns = expectedPatterns;
+
+    if (testCases !== undefined) question.testCases = testCases;
 
     const updatedQuestion = await question.save();
     res.json(updatedQuestion);
   } catch (error) {
     console.error(error);
-    res.status(500).json({ message: 'Server error updating question' });
+    res.status(500).json({ message: error.message || 'Server error updating question' });
   }
 });
 

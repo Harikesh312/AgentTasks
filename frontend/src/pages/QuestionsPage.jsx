@@ -1,9 +1,10 @@
 import { useState, useMemo, useEffect } from 'react';
-import { FiSearch, FiArrowRight, FiCheckCircle, FiAlertTriangle, FiTarget, FiBox } from 'react-icons/fi';
+import { FiSearch, FiArrowRight, FiCheckCircle, FiAlertTriangle, FiBox } from 'react-icons/fi';
 import { Link } from 'react-router-dom';
 import { API_URL } from '../config';
 import FilterBar from '../components/FilterBar';
 import QuestionCard from '../components/QuestionCard';
+import { formatQuestionType, normalizeQuestionType } from '../components/QuestionTypeIcon';
 import { useAuth } from '../context/AuthContext';
 import './QuestionsPage.css';
 
@@ -85,7 +86,7 @@ export default function QuestionsPage() {
       result = result.filter((q) => q.category === category);
     }
     if (questionType && questionType !== 'All') {
-      result = result.filter((q) => (q.type || 'ui-generation') === questionType);
+      result = result.filter((q) => normalizeQuestionType(q.type) === questionType);
     }
     
     return result;
@@ -170,7 +171,8 @@ export default function QuestionsPage() {
               </div>
               <h3 className="continue-title">{lastUnfinished.title}</h3>
               <div className="continue-meta">
-                <span className={`badge badge-${lastUnfinished.difficulty.toLowerCase()}`}>{lastUnfinished.difficulty}</span>
+                <span className={`badge badge-${(lastUnfinished.difficulty || 'Easy').toLowerCase()}`}>{lastUnfinished.difficulty}</span>
+                <span className="category-tag small">{formatQuestionType(lastUnfinished.type)}</span>
                 <span className="category-tag small">{lastUnfinished.category}</span>
               </div>
               <Link to={`/questions/${lastUnfinished.id}`} className="btn-resume">
@@ -194,7 +196,7 @@ export default function QuestionsPage() {
         ))}
       </div>
 
-      <FilterBar onFilter={handleFilter} />
+      <FilterBar onFilter={handleFilter} questions={questions} />
       
       <div className="questions-table">
         <div className="table-header">

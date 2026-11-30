@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { FiImage, FiCode, FiActivity, FiTarget, FiSearch, FiLayers } from 'react-icons/fi';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { vscDarkPlus } from 'react-syntax-highlighter/dist/esm/styles/prism';
+import { normalizeQuestionType } from '../QuestionTypeIcon';
 
 function CodeSnippet({ filename, code }) {
   const ext = filename?.split('.').pop();
@@ -162,7 +163,7 @@ export function SystemScalingPanel({ question }) {
 }
 
 export function renderTypePanel(question) {
-  switch (question.type) {
+  switch (normalizeQuestionType(question.type)) {
     case 'debugging': return <DebuggingPanel question={question} />;
     case 'testing': return <TestingPanel question={question} />;
     case 'optimization': return <OptimizationPanel question={question} />;
